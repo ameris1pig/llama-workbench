@@ -30,8 +30,10 @@ echo  Current 8090 rule:
 netsh advfirewall firewall show rule name="llama-workbench-8090"
 echo.
 echo ------------------------------------------------------------
-echo  Now open these on the other computer:
-echo    http://10.10.10.192:8090/          (workbench)
-echo    http://10.10.10.192:8080/v1/models (model API)
+echo  LAN addresses of THIS computer (not a fixed example):
+for /f "delims=" %%a in ('powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }).IPAddress"') do (
+  echo    http://%%a:8090/          workbench
+  echo    http://%%a:8080/v1/models model API
+)
 echo ------------------------------------------------------------
 pause

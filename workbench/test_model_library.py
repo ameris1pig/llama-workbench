@@ -1,8 +1,10 @@
+import struct
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 import server as wb
+import model_library
 
 
 class LibraryTests(unittest.TestCase):
@@ -78,3 +80,30 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(wb.models_edit(dict(action='remove',id=c['id'],stamp=plan['stamp']))['ok'])
         self.assertFalse(main.exists() or draft.exists())
         self.assertEqual(self.refresh(), [])
+
+    def test_probe_gguf_and_mmproj(self):
+        def put_gguf(name, arch='qwen2', ctx=32768):
+            def s(text):
+                b = text.encode()
+                return struct.pack('<Q', len(b)) + b
+            kvs = [(s('general.architecture'), 8, s(arch)),
+                   (s(arch + '.context_length'), 4, struct.pack('<I', ctx))]
+            blob = b'GGUF' + struct.pack('<I', 3) + struct.pack('<Q', 0) + struct.pack('<Q', len(kvs))
+            for key, typ, val in kvs:
+                blob += key + struct.pack('<I', typ) + val
+            p = self.root/name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(blob)
+            return p
+        put_gguf('pack/Qwen2-7B-Q4_K_M.gguf', 'qwen2', 32768)
+        self.put('pack/mmproj-F16.gguf')
+        rows = self.refresh()
+        self.assertEqual(len(rows), 1)
+        m = rows[0]
+        self.assertEqual(m['max_ctx'], 32768)
+        self.assertEqual(m['ctx'], 8192)
+        self.assertTrue(m['vision'])
+        self.assertTrue(m['vision_selectable'])
+        self.assertEqual(m['engines'], ['llamacpp'])
+        info = model_library.read_gguf_info(self.root/'pack/Qwen2-7B-Q4_K_M.gguf')
+        self.assertEqual(info.get('general.architecture'), 'qwen2')

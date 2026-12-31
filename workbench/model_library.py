@@ -3,6 +3,7 @@ import hashlib
 import os
 import re
 import stat
+import struct
 from pathlib import Path
 
 SPLIT = re.compile(r'(.+)-(\d{5})-of-(\d{5})\.gguf$', re.I)
@@ -22,6 +23,152 @@ def parts(name):
     if int(m[2]) != 1 or not 1 <= int(m[3]) <= 4096:
         return []
     return [f'{m[1]}-{i:05}-of-{m[3]}{name[-5:]}' for i in range(1, int(m[3])+1)]
+
+
+_GGUF_SKIP = 9  # ARRAY; other types packed below
+_GGUF_SIZE = {0:1, 1:1, 2:2, 3:2, 4:4, 5:4, 6:4, 7:1, 10:8, 11:8, 12:8}
+
+
+def _gguf_str(f):
+    n = struct.unpack('<Q', f.read(8))[0]
+    if n > 4096:
+        f.seek(n, 1)
+        return ''
+    return f.read(n).decode('utf-8', 'replace')
+
+
+def _gguf_skip(f, typ):
+    if typ == 8:
+        n = struct.unpack('<Q', f.read(8))[0]
+        f.seek(n, 1)
+        return
+    if typ == 9:
+        inner = struct.unpack('<I', f.read(4))[0]
+        count = struct.unpack('<Q', f.read(8))[0]
+        if count > 2_000_000:
+            raise ValueError('gguf array too large')
+        if inner == 8:
+            for _ in range(count):
+                n = struct.unpack('<Q', f.read(8))[0]
+                f.seek(n, 1)
+            return
+        if inner == 9:
+            for _ in range(min(count, 32)):
+                _gguf_skip(f, 9)
+            return
+        size = _GGUF_SIZE.get(inner)
+        if size is None:
+            raise ValueError('gguf type')
+        f.seek(size * count, 1)
+        return
+    size = _GGUF_SIZE.get(typ)
+    if size is None:
+        raise ValueError('gguf type')
+    f.seek(size, 1)
+
+
+def _gguf_val(f, typ):
+    if typ == 4:
+        return struct.unpack('<I', f.read(4))[0]
+    if typ == 5:
+        return struct.unpack('<i', f.read(4))[0]
+    if typ == 10:
+        return struct.unpack('<Q', f.read(8))[0]
+    if typ == 11:
+        return struct.unpack('<q', f.read(8))[0]
+    if typ == 7:
+        return bool(f.read(1)[0])
+    if typ == 8:
+        return _gguf_str(f)
+    _gguf_skip(f, typ)
+    return None
+
+
+def read_gguf_info(path):
+    """Read architecture and context_length from GGUF header. Offline, no full file load."""
+    info = {}
+    try:
+        with open(path, 'rb') as f:
+            if f.read(4) != b'GGUF':
+                return info
+            ver = struct.unpack('<I', f.read(4))[0]
+            if ver < 2:
+                return info
+            f.read(8)
+            n_kv = struct.unpack('<Q', f.read(8))[0]
+            limit = f.tell() + 2_000_000
+            for _ in range(min(int(n_kv), 256)):
+                if f.tell() > limit:
+                    break
+                key = _gguf_str(f)
+                typ = struct.unpack('<I', f.read(4))[0]
+                if key in ('general.architecture', 'general.name', 'general.type') or key.endswith('.context_length'):
+                    val = _gguf_val(f, typ)
+                    if val is not None:
+                        info[key] = val
+                else:
+                    _gguf_skip(f, typ)
+                if 'general.architecture' in info and any(k.endswith('.context_length') for k in info):
+                    if len(info) >= 2:
+                        break
+    except (OSError, struct.error, ValueError, IndexError):
+        return {}
+    return info
+
+
+def _align_ctx(n):
+    n = int(n)
+    if n < 512:
+        return 512
+    if n > 1048576:
+        return 1048576
+    if n % 1024 == 0:
+        return n
+    return max(1024, (n // 1024) * 1024)
+
+
+def pair_mmproj(rel, files):
+    folder = Path(rel).parent.as_posix()
+    stem = re.sub(r'-00001-of-\d{5}$', '', Path(rel).stem, flags=re.I).lower()
+    tokens = [t for t in re.split(r'[-_.]+', stem) if len(t) >= 3 and t not in ('gguf', 'ud', 'q4', 'q5', 'q6', 'q8', 'f16', 'f32', 'iq1', 'iq2', 'iq3', 'iq4')]
+    cands = []
+    for name in files:
+        p = Path(name)
+        if p.parent.as_posix() != folder:
+            continue
+        low = p.name.lower()
+        if 'mmproj' not in low and 'projector' not in low:
+            continue
+        score = sum(1 for t in tokens if t in low)
+        cands.append((score, -len(p.name), name))
+    if not cands:
+        return None
+    if len(cands) == 1:
+        return cands[0][2]
+    cands.sort(reverse=True)
+    if cands[0][0] > 0:
+        return cands[0][2]
+    return None
+
+
+def probe_local(root, rel, files):
+    meta = read_gguf_info(Path(root) / rel)
+    arch = str(meta.get('general.architecture') or '').strip()
+    ctx_len = 0
+    for key, val in meta.items():
+        if key.endswith('.context_length'):
+            try:
+                ctx_len = max(ctx_len, int(val))
+            except (TypeError, ValueError):
+                pass
+    max_ctx = _align_ctx(ctx_len) if ctx_len else 8192
+    ctx = min(8192, max_ctx)
+    mmproj = pair_mmproj(rel, files)
+    role = '本地 GGUF'
+    if arch:
+        role = '本地 GGUF · ' + arch
+    return dict(ctx=ctx, max_ctx=max_ctx, ctx_selectable=max_ctx > ctx,
+                vision=bool(mmproj), mmproj=mmproj, engines=['llamacpp'], role=role)
 
 
 def scan(root, profiles, reserved=()):
@@ -58,9 +205,9 @@ def scan(root, profiles, reserved=()):
             while port in ports:
                 port += 1
             ports.add(port)
+            probed = probe_local(root, name, files)
             c = dict(id='local-'+key, alias='local-'+key, name=re.sub(r'-00001-of-\d{5}$','',path.stem),
-                     port=port, file=name, ctx=8192, max_ctx=8192, vision=False, role='本地 GGUF',
-                     engines=['llamacpp'], extra=['-ngl','999','-fa','on','--jinja','-np','1'])
+                     port=port, file=name, extra=['-ngl','999','-fa','on','--jinja','-np','1'], **probed)
         c['_parts'] = chunks
         c['_bytes'] = sum(files[f] for f in chunks)
         result.append(c)

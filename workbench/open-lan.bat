@@ -60,8 +60,8 @@ echo   Model API base URL from that machine:
 echo       http://^<same-ip^>:8080/v1    (8081-8085 for the other models)
 echo.
 echo   If it still does not open, check that both machines are on the
-echo   same subnet (10.10.10.x) and that no third-party firewall or
-echo   VPN is intercepting the traffic.
+echo   same subnet as the address printed above, and that no third-party
+echo   firewall or VPN is intercepting the traffic.
 echo   ------------------------------------------------------------
 echo.
 pause

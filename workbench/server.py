@@ -2062,11 +2062,19 @@ def _usage_load():
         return {"days": {}, "sessions": []}
 
 
-def _usage_save(d):
+_USAGE_SAVE_TS = 0.0
+
+def _usage_save(d, debounce=False):
+    global _USAGE_SAVE_TS
+    _USAGE["data"] = d
+    now = time.time()
+    if debounce and now - _USAGE_SAVE_TS < 10:
+        return
     try:
         LOGDIR.mkdir(parents=True, exist_ok=True)
         USAGE_FILE.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
         _USAGE.update(mtime=USAGE_FILE.stat().st_mtime, data=d)
+        _USAGE_SAVE_TS = now
     except Exception:
         pass
 
@@ -2167,8 +2175,10 @@ def usage_track(servers):
     if len(days) > USAGE_DAYS_KEEP:
         for k in sorted(days)[:len(days) - USAGE_DAYS_KEEP]:
             days.pop(k, None)
-    if settled or changed:
+    if settled:
         _usage_save(d)
+    elif changed:
+        _usage_save(d, debounce=True)
     return d
 
 
@@ -2201,10 +2211,15 @@ _STATUS_LAST = {"ts": 0.0, "v": None}
 
 
 def status():
+    now = time.time()
+    cached = _STATUS_LAST["v"]
+    if cached is not None and now - _STATUS_LAST["ts"] < 2.0:
+        return cached
     if not _STATUS_LOCK.acquire(blocking=False):
-        if _STATUS_LAST["v"] is not None:
-            return _STATUS_LAST["v"]
+        return cached if cached is not None else {}
     try:
+        if _STATUS_LAST["v"] is not None and time.time() - _STATUS_LAST["ts"] < 2.0:
+            return _STATUS_LAST["v"]
         v = _status_compute()
         _STATUS_LAST.update(ts=time.time(), v=v)
         return v
@@ -2235,30 +2250,14 @@ def _win_baseboard():
     except Exception:
         return ""
 def _mem_stats():
-    """返回 (total, used, pct) 字节口径，psutil 不可用时用 ctypes 回退。"""
+    """返回 (total, used, pct) 字节口径，psutil 不可用时用 get_ram。"""
     try:
         import psutil
         m = psutil.virtual_memory()
         return m.total, m.used, round(m.percent, 1)
     except Exception:
-        pass
-    if os.name == "nt":
-        try:
-            class MEMEX(ctypes.Structure):
-                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-            m = MEMEX()
-            m.dwLength = ctypes.sizeof(m)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-                total = m.ullTotalPhys
-                used = total - m.ullAvailPhys
-                return total, used, round(100.0 * used / total, 1) if total else 0.0
-        except Exception:
-            pass
-    return 0, 0, 0.0
+        r = get_ram()
+        return r["total"], r["used"], r["pct"]
 
 
 def _disk_stats():
@@ -2381,8 +2380,13 @@ def _status_compute():
             st = {"label": "加载中（Strata 首启约 3–5 分钟）", "step": 1}
         else:
             st = load_stage(mid, info["alias"], age)
-        met = (strata_metrics(port, p["pid"]) if engine == "strata"
-               else metrics_state(port, p["pid"]))
+        if not pr["ready"]:
+            met = {"ok": False, "tok_s": None, "avg_tok_s": None, "prompt_tok_s": None,
+                   "tokens_total": None, "busy": False, "state": "加载中",
+                   "window_s": 0, "generating": False}
+        else:
+            met = (strata_metrics(port, p["pid"]) if engine == "strata"
+                   else metrics_state(port, p["pid"]))
         if cat and cat.get("dspine"):
             met["dspine"] = dspine_stats(mid, cmd, met)
         servers.append({
@@ -3979,6 +3983,17 @@ def engine_log(engine):
                        for x in cands)
 
 
+_HTML_CACHE = {"mtime": None, "data": None}
+
+def _html_bytes():
+    st = HTML.stat()
+    if _HTML_CACHE["data"] is not None and _HTML_CACHE["mtime"] == st.st_mtime:
+        return _HTML_CACHE["data"]
+    data = HTML.read_bytes()
+    _HTML_CACHE.update(mtime=st.st_mtime, data=data)
+    return data
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "LlamaWorkbench/1.1"
 
@@ -4028,7 +4043,7 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/", "/index.html"):
                 if not HTML.exists():
                     return self._send(404, "index.html not found", "text/plain; charset=utf-8")
-                return self._send(200, HTML.read_bytes(), "text/html; charset=utf-8")
+                return self._send(200, _html_bytes(), "text/html; charset=utf-8")
             if path == "/api/status":
                 return self._json(status())
             if path == "/api/performance":
@@ -4173,7 +4188,8 @@ class _Tee:
         for st in self.streams:
             try:
                 st.write(s)
-                st.flush()
+                if "\n" in s:
+                    st.flush()
             except Exception:
                 pass
         return len(s)
@@ -4189,7 +4205,16 @@ class _Tee:
 def enable_log():
     try:
         LOGDIR.mkdir(parents=True, exist_ok=True)
-        f = open(LOGDIR / "backend.log", "a", encoding="utf-8", errors="replace")
+        lp = LOGDIR / "backend.log"
+        if lp.exists() and lp.stat().st_size > 8 * 1024 * 1024:
+            bak = LOGDIR / "backend.log.1"
+            try:
+                if bak.exists():
+                    bak.unlink()
+                lp.replace(bak)
+            except Exception:
+                pass
+        f = open(lp, "a", encoding="utf-8", errors="replace")
         f.write("\n===== %s =====\n" % datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         f.flush()
         sys.stdout = _Tee(sys.__stdout__, f)
