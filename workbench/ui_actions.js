@@ -61,14 +61,14 @@ document.addEventListener('click', async e=>{
   if(act === 'theme-auto') return;
   if(act === 'copy'){ copy(b.dataset.copy || ''); return; }
   if(act === 'models-refresh'){
-    b.disabled=true; b.textContent='扫描中…';
+    b.disabled=true; b.setAttribute('aria-busy','true');
     try {
       const d=await post('/api/models/edit',{action:'refresh'});
       if(!d.ok) throw new Error(d.error || '刷新失败');
       CATALOG=d.models; if(LAST) renderModels(LAST,true);
       msg(d.msg,true);
     } catch(err){ msg(err.message,false); }
-    finally { b.disabled=false; b.textContent='刷新模型库'; }
+    finally { b.disabled=false; b.removeAttribute('aria-busy'); }
     return;
   }
   if(act === 'models-edit-toggle'){

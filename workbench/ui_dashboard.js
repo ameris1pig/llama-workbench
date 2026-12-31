@@ -275,31 +275,29 @@ function shortGpu(name, idx){
   return m ? m[0] : (n || ('GPU' + idx));
 }
 let _mSig = '';
-let catalogSpeeds = [];
-async function refreshCatalogSpeeds(){
-  try{
-    const report = await getJSON('/api/performance?period=all');
-    if(!report.ok) return;
-    catalogSpeeds = report.groups;
-    if(LAST) renderModels(LAST, true);
-  }catch{}
+function usageSpeed(stats){
+  let output = 0, seconds = 0;
+  for(const stat of Object.values(stats?.engines || {})){
+    if(stat.output > 0 && stat.generation_seconds > 0){
+      output += Number(stat.output); seconds += Number(stat.generation_seconds);
+    }
+  }
+  return seconds ? output / seconds : 0;
 }
 function catalogSpeed(model, cfg){
+  const avg = usageSpeed(LAST?.usage?.model_stats?.[model.id]);
+  if(avg > 0) return {usage:true,tps:avg};
+  if(cfg.missingGpu || (!cfg.gpus.length && !model.engines?.includes('magnitude'))) return null;
   const opts = ctxOptsOf(model);
   const key = model.ctx_selectable && opts.includes(cfg.ctx) ? cfg.ctx : ctxDefaultOf(model, opts);
   const ctx = CTX_MAP[key]?.value ?? model.ctx;
   const gpu = gpuModeOf(cfg);
   const measured = contextResults[model.id+'-'+gpu+'-'+ctx];
-  if(measured?.error) return null;
-  if(measured?.tps > 0) return measured;
+
+  if(!measured?.error && measured?.tps > 0) return measured;
   const bench = model.benchmark;
   if(bench?.tps > 0 && bench.ctx === ctx && bench.gpu === gpu) return bench;
-  const rows = catalogSpeeds.filter(row=>row.id === model.id && row.ctx === ctx &&
-    row.gpu === gpu && row.ms > 0 && row.output > 0);
-  if(!rows.length) return null;
-  const total = field=>rows.reduce((sum,row)=>sum+row[field],0);
-  return {tps:1000*total('output')/total('ms'),ctx,gpu,historyCount:total('count'),
-    engine:[...new Set(rows.map(row=>row.engine))].join(' / ')};
+  return null;
 }
 // 旧版工作台没有 repo 字段，页面升级后无需中断已登录会话。
 const legacyRepos = {
@@ -319,13 +317,35 @@ const legacyRepos = {
 const GROUP_USER = new Map();
 function modelFamily(m){
   const raw = String(m.name || '');
-  const cut = raw.indexOf(' (');
-  return (cut > 0 ? raw.slice(0, cut) : raw).replace(/\s+Uncensored$/i, '').trim();
+  const base = name=>name.split(' (')[0].replace(/[-_ ]+Uncensored$/i, '').trim();
+  const key = name=>base(name).toLowerCase().replace(/[-_ ]+/g,'');
+  const id = key(raw);
+  const canonical = CATALOG.find(other=>key(other.name)===id);
+  return base(canonical?.name || raw);
 }
 function modelVersion(m){
   const raw = String(m.name || '');
   const cut = raw.indexOf(' (');
   return cut > 0 ? raw.slice(cut + 2).replace(/\)\s*$/, '') : '';
+}
+// 各版本权重在来源仓库首次可查的提交日期（北京时间），不使用本地文件时间。
+const modelReleaseDates = {
+  "qwen4-35b-a3b": "2026-12-04",
+  "qwen4-35b-a3b-iq4xs": "2026-12-04",
+  "qwen4-35b-a3b-uncensored": "2026-12-04",
+  "qwen4-35b-a3b-q3kxl": "2026-12-04",
+  "qwen38-27b": "2026-08-14",
+  "qwen38-27b-uncensored": "2026-08-15",
+  "qwen38-27b-dspine-q4": "2026-08-19",
+  "muse-glimmer-15-30b": "2026-12-19",
+  "muse-glimmer-15-30b-uncensored": "2026-12-22",
+  "qwen3-embedding-4b": "2025-06-05",
+  "Qwen4-35B-A3B (Strata Ultra)": "2026-12-04"
+};
+function modelReleaseHtml(m){
+  const date = m.release_date || modelReleaseDates[m.id] || modelReleaseDates[m.name];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  return '<time datetime="'+date+'" title="发布日期：'+date+'（北京时间）">'+date.slice(2).replaceAll('-','')+'</time>';
 }
 function versionHtml(m, version){
   const repo = 'repo' in m ? m.repo : legacyRepos[m.id];
@@ -349,10 +369,10 @@ function renderModels(s, force){
   if(capacityCatalog!==CATALOG){
     capacityCatalog=CATALOG;
     const total=CATALOG.reduce((sum,m)=>sum+(m.library_contribution_bytes ?? m.size_bytes ?? 0),0);
-    $('library-capacity').innerHTML=CATALOG.length+' 个模型 · 合计 <b>'+librarySize(total)+'</b>';
+    $('library-capacity').innerHTML='<b>'+CATALOG.length+'</b> Model&nbsp; | &nbsp;<b>'+librarySize(total)+'</b>';
   }
   if(CTX_DRAG || DRAFT_DRAG) return;
-  const sig = [CATALOG.length, (s.servers || []).map(r => [r.id, r.pid, r.ready, r.generating, r.engine, r.stage].join(':')).join('|'), !!s.runtime_ok, JSON.stringify(s.port_conflicts || []), (s.gpus || []).map(g => g.index).join(',')].join('#');
+  const sig = [CATALOG.length, CATALOG.map(m=>usageSpeed(s.usage?.model_stats?.[m.id]).toFixed(1)).join(","), (s.servers || []).map(r => [r.id, r.pid, r.ready, r.generating, r.engine, r.stage].join(':')).join('|'), !!s.runtime_ok, JSON.stringify(s.port_conflicts || []), (s.gpus || []).map(g => g.index).join(',')].join('#');
   if(!force && sig === _mSig) return;
   _mSig = sig;
   const runs = s.servers || [];
@@ -465,7 +485,7 @@ function renderModels(s, force){
     const bolt = '<button type="button" class="bolt" data-bench="'+esc(m.id)+'" data-missing="'+(missing?'1':'0')+'" '+(missing||benchState.running?'disabled ':'')+'title="'+(missing?'请先准备模型文件':'单项测速')+'" aria-label="'+esc(m.name)+' 单项测速">'+boltIcon+'</button>';
     const piece = '<div class="mcard'+(run?.ready?' ready':'')+'" data-id="'+esc(m.id)+'">' +
       '<div class="mc c-model">' +
-        '<div class="mc-name"><span class="mnm"><span class="mnm1"><span>'+esc(title)+'</span>'+(uncensored?'<small class="uncensored-tag" title="Uncensored" aria-label="Uncensored">U</small>':'')+bolt+'</span><span class="mnm2">'+versionHtml(m,'')+sizeTag+
+        '<div class="mc-name"><span class="mnm"><span class="mnm1"><span>'+esc(title)+'</span>'+(uncensored?'<small class="uncensored-tag" title="Uncensored" aria-label="Uncensored">U</small>':'')+bolt+'</span><span class="mnm2">'+versionHtml(m,'')+modelReleaseHtml(m)+sizeTag+
         (dl?'<span>下载中 '+dlp.toFixed(1)+'%</span>':m.missing_files?.length?'<button class="mini" type="button" data-download="'+esc(m.id)+'" title="'+esc(m.missing_files.join(' · '))+'">下载</button>':'')+'</span></span></div>' +
       '</div>' +
       '<div class="mc c-ctx">'+ctxHtml+'</div>' +

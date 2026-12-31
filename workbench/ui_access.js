@@ -41,7 +41,6 @@
     // 登录前 /api/models 被挡过，CATALOG 可能是空的：登录后补拉一次再刷新
     try{ const d = await getJSON('/api/models'); CATALOG = d.models || []; }catch(e){}
     await refreshContextResults();
-    refreshCatalogSpeeds();
     await tick();
   }
   document.getElementById('tokok').addEventListener('click', submit);

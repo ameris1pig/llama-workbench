@@ -414,7 +414,7 @@ def _remove_model(payload):
         cmd = proc.get('cmd','').casefold()
         if (not cmd or any(p.name.casefold() in cmd for p in files)
                 or target['alias'].casefold() in cmd or str(target['port']) in cmd.split()
-                or (is_strata_cmd(cmd) and target['file'] == model_library.ULTRA)):
+                or (is_strata_cmd(cmd) and (target.get('strata_bundle') or target['file'] == model_library.ULTRA))):
             raise ValueError('模型正在使用，请先停止对应实例')
     if mag_state(force=True).get('active'):
         raise ValueError('Magnitude 正在使用模型，请先停止对应实例')
@@ -631,6 +631,12 @@ def strata_write_profile(c, ctx_key=None, vision=None):
            .replace("__STRATA_LOCAL__", _js(STRATA_LOCAL))
            .replace("__LOGDIR__", _js(LOGDIR))
            .replace("__VISION_EXE__", _js(vision_exe or "")))
+    if c.get('strata_bundle'):
+        original = MODELS / model_library.ULTRA
+        actual = MODELS / c['file']
+        raw = raw.replace(_js(original.parent), _js(actual.parent)).replace(_js(original.parents[2] / 'Qwen4-35B-A3B-PLE-Q4.gguf'), _js(MODELS / c['ple']))
+        if not (actual.parent / 'pack').is_dir():
+            raise RuntimeError('Strata 权重包缺少 pack 目录')
     d = json.loads(raw)
     if not vision_exe and isinstance(d.get("vision"), dict):
         d.pop("vision", None)
@@ -1416,7 +1422,8 @@ def _series_rank(mid):
 
 def _hf_repo(relative_path):
     """从模型库 owner__repo 目录提取仓库名，不向页面暴露本地路径。"""
-    folder = str(relative_path or '').replace('\\', '/').partition('/')[0]
+    folders = Path(relative_path or '').parts[:-1]
+    folder = next((part for part in reversed(folders) if '__' in part), '')
     owner, sep, repo = folder.partition('__')
     if sep and all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', part) for part in (owner, repo)):
         return owner + '/' + repo

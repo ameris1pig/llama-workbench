@@ -25,7 +25,7 @@ class UpdateTests(unittest.TestCase):
         for name, content in self.old.items():
             (self.site / name).write_text(content)
         self.plan = {name: b'pass' for name in guard.NAMES}
-        self.plan[guard.META] = json.dumps(dict(version='1.0.0', github=wb.WB_GITHUB)).encode()
+        self.plan[guard.META] = json.dumps(dict(version='1.0.1', github=wb.WB_GITHUB)).encode()
         self.lock = threading.Lock()
         env = patch.multiple(wb, HERE=self.site, ROOT=self.root, _RESTART_LOCK=self.lock,
                              ENGINE_JOBS={}, PENDING={}, BIND_HOST='127.0.0.1')
@@ -42,7 +42,7 @@ class UpdateTests(unittest.TestCase):
 
     def prepare(self):
         with patch.object(guard, 'download', return_value=self.plan):
-            return guard.prepare(self.root, wb.WB_VERSION, {'latest':'1.0.0'})
+            return guard.prepare(self.root, wb.WB_VERSION, {'latest':'1.0.1'})
 
     def check_old(self):
         for n, content in self.old.items():
@@ -70,22 +70,22 @@ class UpdateTests(unittest.TestCase):
     def test_invalid_package(self):
         self.plan['workbench/server.py'] = b'def bad('
         with self.assertRaises(SyntaxError):
-            guard.unpack(self.package(), '1.0.0')
+            guard.unpack(self.package(), '1.0.1')
         self.check_old()
 
     def test_manual_restore(self):
         with patch.object(guard, 'launch'):
             guard.switch(self.root, 1, self.prepare())
             self.assertEqual((self.site/'config.json').read_text(), 'private')
-            guard.switch(self.root, 1, guard.prepare(self.root, '1.0.0'), True)
+            guard.switch(self.root, 1, guard.prepare(self.root, '1.0.1'), True)
         self.check_old()
 
     def test_release_allowlist(self):
         self.assertTrue(all(p.is_file() for p in pack_console.files()))
-        self.assertEqual(guard.unpack(self.package(), '1.0.0'), self.plan)
+        self.assertEqual(guard.unpack(self.package(), '1.0.1'), self.plan)
         self.plan['workbench/config.json'] = b'no'
         with self.assertRaises(ValueError):
-            guard.unpack(self.package(), '1.0.0')
+            guard.unpack(self.package(), '1.0.1')
         self.assertFalse({'config.json','private.py','models_extra.json'} & set(guard.PUBLIC_FILES))
 
     def test_rollback_blocked_preserves_backup(self):
@@ -99,7 +99,7 @@ class UpdateTests(unittest.TestCase):
     def test_asset_required(self):
         for assets in ([], [{'name':'other-console.zip'}]):
             with self.assertRaises(ValueError):
-                guard.release(dict(tag_name='v1.0.0',assets=assets))
+                guard.release(dict(tag_name='v1.0.1',assets=assets))
 
     def test_digest_mismatch(self):
         data = self.package()
@@ -116,7 +116,7 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(self.lock.locked())
 
     def test_thread_failure(self):
-        with patch.object(wb,'workbench_update',return_value=dict(ok=True,newer=True,latest='1.0.0')), patch.object(
+        with patch.object(wb,'workbench_update',return_value=dict(ok=True,newer=True,latest='1.0.1')), patch.object(
                 guard,'download',return_value=self.plan), patch.object(threading.Thread,'start',side_effect=RuntimeError('busy')):
             self.assertFalse(wb.apply_workbench_update()['ok'])
         self.assertFalse(self.lock.locked())

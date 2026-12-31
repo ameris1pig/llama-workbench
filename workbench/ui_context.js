@@ -201,16 +201,11 @@ function gpuPolicy(model,cfg){
   return {...cfg,gpus,required,missingGpu:required.some(index=>!gpus.includes(index))};
 }
 function speedHtml(m,cfg){
-  if(cfg.missingGpu) return '<span class="mspd">缺少显卡</span>';
-  if(!cfg.gpus.length && !m.engines?.includes('magnitude')) return '<span class="mspd">未选显卡</span>';
   const r = catalogSpeed(m, cfg);
-  if(!r){
-    const failed = contextResults[m.id+'-'+gpuModeOf(cfg)+'-'+CTX_PRESETS[cfg.ctx]]?.error;
-    return '<span class="mspd">'+(failed ? '测速失败' : '未测速')+'</span>';
-  }
+  if(!r) return '<span class="mspd">未测速</span>';
+  if(r.usage) return '<span class="mspd" title="用量统计 · 本模型总输出 Tokens ÷ 总生成时间">'+r.tps.toFixed(1)+' t/s</span>';
   const gpu = {cuda0:LAST?.gpus?.find(g=>g.index===0)?.name || 'GPU 0',cuda1:LAST?.gpus?.find(g=>g.index===1)?.name || 'GPU 1',both:'双卡',single:'单卡（用户确认）'}[r.gpu];
-  const note = r.historyCount ? [r.engine,gpu,fmtCtx(r.ctx),r.historyCount+' 次历史请求 · 按生成耗时加权'].join(' · ') :
-    [r.engine, gpu, r.ctx ? (r.ctx/1024)+'K' : '引擎默认上下文', r.draft ? '草稿 '+r.draft : '',
+  const note =     [r.engine, gpu, r.ctx ? (r.ctx/1024)+'K' : '引擎默认上下文', r.draft ? '草稿 '+r.draft : '',
     r.task==='embedding'?'向量输入吞吐量':r.task==='translation'?'英译中':'Python 编程', '预热后 '+r.samples.length+' 轮中位数',
     r.samples.map(t=>t.predicted_per_second.toFixed(2)).join(' / ')+' t/s',r.date.slice(0,10)].filter(Boolean).join(' · ');
   return '<span class="mspd" title="'+esc(note)+'">'+r.tps.toFixed(1)+' t/s</span>';

@@ -1,5 +1,7 @@
 """Local GGUF inventory. Only explicit refreshes walk the directory tree."""
+from collections import defaultdict
 import hashlib
+import json
 import os
 import re
 import stat
@@ -155,13 +157,41 @@ def pair_mmproj(rel, files):
             models.append(name)
     if exact:
         return exact[0] if len(exact) == 1 else None
-    if models == [rel] and candidates == 1 and generic:
+    if rel in models and identity and all(_model_tokens(m) == identity for m in models) and candidates == 1 and generic:
         return generic[0]
     return None
 
 
-def probe_local(root, rel, files):
-    meta = read_gguf_info(Path(root) / rel)
+def component_reason(path, meta):
+    """Return evidence that a file is a component rather than a standalone model."""
+    kind = str(meta.get('general.type', '')).strip().casefold()
+    arch = str(meta.get('general.architecture', '')).strip().casefold()
+    if kind in {'mmproj', 'adapter', 'projector', 'vocab', 'tokenizer', 'draft'}:
+        return 'type:' + kind
+    if arch in {'clip', 'dflash', 'mtp', 'draft', 'ple'} or arch.endswith(('-ple', '-projector')):
+        return 'architecture:' + arch
+    # A converted GGUF alone can be a real model. Require both a matching
+    # preparation record and an external tensor pack, not just a folder name.
+    record = path.with_name(path.name + '.prepared.json')
+    pack = path.parent / 'pack'
+    try:
+        if not (record.is_file() and plain(record) and record.stat().st_size <= 65536
+                and pack.is_dir() and plain(pack)):
+            return None
+        with record.open('rb') as stream:
+            data = json.loads(stream.read(65537))
+        source = data.get('source') if isinstance(data, dict) else None
+        if (isinstance(source, dict) and data.get('tool') and source.get('size')
+                and any((pack/f).is_file() and plain(pack/f) for f in ('native_experts.txt', 'dense.bin'))):
+            return 'prepared:external-weights'
+    except (OSError, ValueError, RecursionError):
+        pass
+    return None
+
+
+def probe_local(root, rel, files, meta=None):
+    if meta is None:
+        meta = read_gguf_info(Path(root) / rel)
     arch = str(meta.get('general.architecture') or '').strip()
     ctx_len = 0
     for key, val in meta.items():
@@ -180,40 +210,87 @@ def probe_local(root, rel, files):
                 vision=bool(mmproj), mmproj=mmproj, engines=['llamacpp'], role=role)
 
 
+_QUANT = re.compile(r'(?:^|[-_. ]+)((?:UD[-_])?(?:[IT]?Q\d|[BF]*F(?:16|32)|MXFP4|NVFP4)[\w.-]*)$', re.I)
+
+def _label(root, rel):
+    path = Path(rel)
+    stem = re.sub(r'-00001-of-\d{5}$', '', path.stem, flags=re.I)
+    quant = _QUANT.search(stem)
+    base = stem[:quant.start()] if quant else stem
+    version = quant[1] if quant else ''
+    if not base or base.lower() in ('model', 'weights', 'ggml', 'gguf'):
+        meta = read_gguf_info(root / rel)
+        folder = next((p.name for p in path.parents if p.name and not _QUANT.fullmatch(p.name)
+                       and p.name.lower() not in ('gguf','main','weights','models')), '')
+        base = str(meta.get('general.name') or folder or base or stem)
+        base = re.sub(r'(?i)[-_ ]gguf$', '', base.split('__')[-1])
+        base = _QUANT.sub('', base) or stem
+    if not version and _QUANT.fullmatch(path.parent.name):
+        version = path.parent.name
+    return base + (' (' + version + ')' if version else '')
+
+
 def scan(root, profiles, reserved=()):
     files = {}
     def fail(exc):
         raise exc
     for folder, dirs, names in os.walk(root, onerror=fail):
         parent = Path(folder)
-        # strata/ 是引擎自带权重包，由正式条目的 Strata 模板使用，不能再生成一条模型。
-        dirs[:] = [d for d in dirs if not d.startswith('.') and plain(parent/d)
-                   and not (parent == root and d.lower() == 'strata')]
+        dirs[:] = [d for d in dirs if not d.startswith(('.parts_', '.tmp', '.git')) and plain(parent/d)]
         for name in names:
             if name.startswith('.') or not name.lower().endswith('.gguf'):
                 continue
             p = parent/name
             if plain(p) and p.is_file() and p.stat().st_size:
                 files[p.relative_to(root).as_posix()] = p.stat().st_size
+    # Only reuse a moved profile when the filename is unambiguous on both sides.
+    by_leaf = defaultdict(list)
+    for rel in files:
+        by_leaf[Path(rel).name.casefold()].append(rel)
+    def locate(rel):
+        if not rel or rel in files:
+            return rel
+        matches = by_leaf[Path(rel).name.casefold()]
+        return matches[0] if len(matches) == 1 else rel
     known = {c['file']: c for c in profiles}
-    aux = {c.get(k) for c in profiles for k in ('mmproj','draft','ple')}
+    for c in profiles:
+        moved = locate(c['file'])
+        if moved not in known and sum(locate(x['file']) == moved for x in profiles) == 1:
+            copy = dict(c, file=moved)
+            for field in ('mmproj','draft','ple'):
+                if copy.get(field):
+                    sibling = (Path(moved).parent / Path(copy[field]).name).as_posix()
+                    if sibling in files:
+                        copy[field] = sibling
+                    elif field != 'mmproj' or _model_tokens(copy[field]):
+                        copy[field] = locate(copy[field])
+            known[moved] = copy
+    aux = {c.get(k) for c in known.values() for k in ('mmproj','draft','ple')}
     ports = set(reserved) | {c['port'] for c in profiles}
     result = []
     for name in sorted(files, key=str.casefold):
         path = Path(name)
-        if name in aux or (name not in known and AUX.search(path.name)):
+        if name in aux:
             continue
         chunks = parts(name)
         if not chunks or not all(f in files for f in chunks):
             continue
-        probed = probe_local(root, name, files)
+        meta = read_gguf_info(root / path)
+        if name not in known:
+            if component_reason(root / path, meta):
+                continue
+            # Legacy files without a declared model role: use filename hints last.
+            if AUX.search(path.name) and not (meta.get('general.type') == 'model' and
+                    meta.get('general.architecture') and any(k.endswith('.context_length') for k in meta)):
+                continue
+        probed = probe_local(root, name, files, meta)
         key = hashlib.sha256(name.encode()).hexdigest()[:12]
         port = 12000 + int(key, 16) % 20000
         while port in ports:
             port += 1
         ports.add(port)
         c = dict(id='local-'+key, alias='local-'+key,
-                 name=re.sub(r'-00001-of-\d{5}$','',path.stem),
+                 name=_label(root, name),
                  port=port, file=name,
                  extra=['-ngl','999','-fa','on','--jinja','-np','1'], **probed)
         if name in known:
@@ -254,6 +331,8 @@ def plan(root, rows, mid):
     target = next((c for c in rows if c['id'] == mid), None)
     if not target:
         raise ValueError('模型已变化，请刷新模型库')
+    if target.get('strata_bundle'):
+        raise ValueError('Strata 权重包由引擎管理，不可单独删除其中的 GGUF')
     shared = {f.casefold() for c in rows if c is not target for f in owned(c)}
     files, identity = [], []
     root = root.resolve(strict=True)
