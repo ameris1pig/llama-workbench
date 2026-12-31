@@ -339,7 +339,18 @@ function versionHtml(m, version){
   if(source && version.startsWith(repo.split('/')[0]+' ')) version = version.slice(repo.split('/')[0].length+1);
   return (version ? '<span>'+esc(version)+'</span>' : '') + (source || '<span>本地</span>') + link(draft,'草稿 ');
 }
+function librarySize(bytes){
+  if(!bytes) return '0 B';
+  const unit = Math.min(4,Math.floor(Math.log2(bytes)/10));
+  return (bytes/1024**unit).toFixed(unit===0?0:unit===4?2:1)+' '+['B','KiB','MiB','GiB','TiB'][unit];
+}
+let capacityCatalog = null;
 function renderModels(s, force){
+  if(capacityCatalog!==CATALOG){
+    capacityCatalog=CATALOG;
+    const total=CATALOG.reduce((sum,m)=>sum+(m.library_contribution_bytes ?? m.size_bytes ?? 0),0);
+    $('library-capacity').innerHTML=CATALOG.length+' 个模型 · 合计 <b>'+librarySize(total)+'</b>';
+  }
   if(CTX_DRAG || DRAFT_DRAG) return;
   const sig = [CATALOG.length, (s.servers || []).map(r => [r.id, r.pid, r.ready, r.generating, r.engine, r.stage].join(':')).join('|'), !!s.runtime_ok, JSON.stringify(s.port_conflicts || []), (s.gpus || []).map(g => g.index).join(',')].join('#');
   if(!force && sig === _mSig) return;

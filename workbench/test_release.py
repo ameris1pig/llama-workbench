@@ -128,3 +128,43 @@ class ReleaseTests(unittest.TestCase):
                 finally:
                     proc.terminate()
                     proc.wait(timeout=10)
+
+
+class RankingTests(unittest.TestCase):
+    def test_input_counts_and_missing_samples(self):
+        import performance, sqlite3, time
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            performance.report(folder, folder, [], '7d')
+            db = sqlite3.connect(folder/'performance.sqlite')
+            try:
+                with db:
+                    for i, tokens in enumerate((100, None, 25)):
+                        db.execute('INSERT INTO samples(key,ts,mid,engine,prompt,output,ms) VALUES(?,?,?,?,?,?,?)',
+                                   (str(i),time.time()-1,'model','llama.cpp',tokens,10,200))
+            finally:
+                db.close()
+            row, = performance.report(folder,folder,[],'7d')['groups']
+            self.assertEqual((row['input_tokens'],row['input_samples'],row['count']), (125,2,3))
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js unavailable')
+    def test_model_ranking_and_size(self):
+        html = source_bundle.render_html().decode()
+        functions = html[html.index('function rankModels('):html.index('let rankExpanded=')]
+        functions += html[html.index('function librarySize('):html.index('let capacityCatalog')]
+        script = r"""
+const rows=[{id:'a',output:100,count:1,ms:1000,cached:9,cache_input:10,input_samples:1,input_tokens:20},
+            {id:'a',output:100,count:3,ms:9000,cached:1,cache_input:90},
+            {id:'b',output:150,count:4,ms:3000,accepted:3,drafted:4}];
+const top=key=>rankModels(rows,key)[0];
+const verify=(ok)=>{if(!ok) throw Error('ranking assertion failed')};
+verify(top('output').id==='a' && top('output').value===200);
+verify(top('speed').id==='b' && rankModels(rows,'speed')[1].value===20);
+verify(top('average').value===50 && top('duration').value===10);
+verify(top('cache').value===10 && top('draft').value===75);
+verify(rankModels(rows,'cache').length===1 && rankModels(rows,'input').length===1);
+verify(rankModels(rows,'count').every(x=>x.rank===1));
+verify(rankModels([],'speed').length===0 && librarySize(0)==='0 B');
+verify(librarySize(2**30)==='1.0 GiB' && librarySize(2**40)==='1.00 TiB');
+"""
+        subprocess.run(['node','-'], input=(functions+script).encode(), check=True, timeout=20)

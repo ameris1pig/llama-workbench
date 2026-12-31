@@ -154,7 +154,7 @@ def report(logdir, magdir, models, period):
             key = tuple(row[field] for field in ("mid", "engine", "gpu", "ctx", "draft"))
             if key not in groups:
                 groups[key] = dict(zip(("id", "engine", "gpu", "ctx", "draft"), key),
-                                   count=0, output=0, ms=0, accepted=0, drafted=0, means=0, mean_n=0,
+                                   count=0, output=0, input_tokens=0, input_samples=0, ms=0, accepted=0, drafted=0, means=0, mean_n=0,
                                    cached=0, cache_input=0,
                                    prompts=[], speeds=[], prefill=[], buckets=[[0,0,0] for _ in range(5)])
             group = groups[key]
@@ -171,6 +171,8 @@ def report(logdir, magdir, models, period):
                 group["prefill"].append(row["prefill"])
             group["speeds"].append(round(1000*row["output"]/row["ms"], 1))
             if row["prompt"] is not None:
+                group["input_tokens"] += row["prompt"]
+                group["input_samples"] += 1
                 group["prompts"].append(row["prompt"])
                 bucket = group["buckets"][sum(row["prompt"] >= limit for limit in (4096, 16384, 32768, 65536))]
                 bucket[0] += 1

@@ -187,3 +187,22 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(wb.resolve_ctx(m,'32')[0],16384)
         with patch.object(wb,'_load_models_extra',return_value={'add':None}):
             self.assertEqual(wb._profiles(),wb.BASE_CATALOG)
+
+    def test_library_capacity_deduplicates_shared_files(self):
+        a, b = wb.BASE_CATALOG[:2]
+        names = set(model_library.parts(a['file']) + model_library.parts(b['file']))
+        names.add(a['mmproj'])
+        self.assertEqual(a['mmproj'], b['mmproj'])
+        for name in names:
+            self.put(name)
+        self.put('not-in-use/mmproj-F16.gguf')
+        self.put('unfinished.gguf.part')
+        rows = self.refresh()
+        self.assertEqual(len(rows), 2)
+        expected = sum((self.root/n).stat().st_size for n in names)
+        self.assertEqual(sum(r['library_contribution_bytes'] for r in rows), expected)
+        with patch.object(model_library.os, 'walk', side_effect=AssertionError):
+            self.assertEqual(sum(r['library_contribution_bytes'] for r in wb.catalog()), expected)
+        (self.root/a['mmproj']).unlink()
+        self.assertEqual(sum(r['library_contribution_bytes'] for r in self.refresh()),
+                         expected-len(b'GGUF-test'))

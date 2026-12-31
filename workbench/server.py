@@ -1425,6 +1425,7 @@ def _hf_repo(relative_path):
 
 def catalog():
     out = []
+    counted = set()
     try:
         speeds = bench_all.read(bench_all.folder(sys.modules[__name__]) / "baseline.json")
         if not isinstance(speeds, dict):
@@ -1437,6 +1438,11 @@ def catalog():
             continue
         mp = _model_mp(c)
         mm = MODELS / c["mmproj"] if c.get("mmproj") else None
+        contribution = 0
+        for rel, size in c.get('_library_files', {}).items():
+            if rel not in counted:
+                counted.add(rel)
+                contribution += size
         missing_files = model_download.missing(c, mp)
         cfg_engines = c.get("engines") or ["llamacpp"]
         t = tests.get(c["id"])
@@ -1452,6 +1458,7 @@ def catalog():
             "tg": speeds.get(c["id"], {}).get("tps"), "role": re.sub(r"^\d+(?:\.\d+)? ts ", "", c["role"]),
             "benchmark": speeds.get(c["id"]),
             "size_bytes": c["_bytes"],
+            "library_contribution_bytes": contribution,
             "weight_bytes": c.get("weight_bytes") or c["_bytes"],
             "ctx_selectable": bool(c.get("ctx_selectable")),
             "ctx_options": ctx_options(c),

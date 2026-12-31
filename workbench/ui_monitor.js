@@ -69,6 +69,65 @@ function renderPerfDetail(row){
     (row.buckets.some(([count])=>count>0 && count<5)?'<small style="margin-top:10px;color:var(--warn)">少于 5 次的分组仅供参考</small>':'')+
     '<div class="perf-facts">'+facts.map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>';
 }
+/* Model ranking: combine raw counts before calculating any rates. */
+function rankModels(groups, metric){
+  const totals = new Map();
+  for(const row of groups){
+    if(!totals.has(row.id)) totals.set(row.id,{id:row.id,configs:0});
+    const model=totals.get(row.id);
+    model.configs++;
+    for(const key of ['output','count','input_tokens','input_samples','ms','cached','cache_input','accepted','drafted']){
+      model[key]=(model[key] || 0)+(Number(row[key]) || 0);
+    }
+  }
+  const rows=[];
+  for(const m of totals.values()){
+    const value={
+      output:m.output, input:m.input_samples ? m.input_tokens : null, count:m.count,
+      speed:m.ms>0 ? 1000*m.output/m.ms : null,
+      average:m.count>0 ? m.output/m.count : null, duration:m.ms/1000,
+      cache:m.cache_input>0 ? 100*m.cached/m.cache_input : null,
+      draft:m.drafted>0 ? 100*m.accepted/m.drafted : null
+    }[metric];
+    if(Number.isFinite(value)) rows.push({...m,value});
+  }
+  rows.sort((a,b)=>b.value-a.value || b.count-a.count || String(a.id).localeCompare(String(b.id)));
+  rows.forEach((row,i)=>{row.rank=i && row.value===rows[i-1].value ? rows[i-1].rank : i+1;});
+  return rows;
+}
+function rankValue(value, metric){
+  if(metric==='speed') return value.toFixed(1)+' t/s';
+  if(metric==='duration') return value>=3600 ? (value/3600).toFixed(2)+' 小时' : value>=60 ? (value/60).toFixed(1)+' 分钟' : value.toFixed(1)+' 秒';
+  if(metric==='cache'||metric==='draft') return value.toFixed(1)+'%';
+  return Math.round(value).toLocaleString('zh-CN')+(metric==='count'?' 次':'');
+}
+let rankExpanded=false;
+function renderRanking(){
+  const key=$('rank-metric').value;
+  const rows=rankModels(perf.groups,key);
+  const note={speed:'总输出 ÷ 总生成时间',average:'总输出 ÷ 请求数',input:'仅统计有输入长度记录的请求',cache:'复用 Token ÷ 可统计输入 Token',draft:'接受 Token ÷ 草稿 Token',duration:'仅计生成耗时'}[key];
+  $('rank-note').textContent='全部模型 · 跨配置合并 · 时段与历史推理表现同步'+(note?' · '+note:'');
+  const visible=rankExpanded ? rows : rows.slice(0,5);
+  const max=key==='cache'||key==='draft'?100:rows[0]?.value;
+  $('rank-list').innerHTML=visible.map(row=>{
+    const name=perfName(row);
+    const detail=(key==='input'?row.input_samples:row.count).toLocaleString('zh-CN')+' 次请求 · '+row.configs+' 套配置';
+    return '<li class="rank-entry'+(row.rank===1?' leading':'')+'"><span class="rank-place">'+row.rank+'</span>'+
+      '<span class="rank-name">'+esc(name)+'<small>'+detail+'</small></span>'+perfBar(row.value,max)+
+      '<strong class="rank-value">'+rankValue(row.value,key)+'</strong></li>';
+  }).join('');
+  $('rank-status').textContent=perf.loadError?'请求记录读取失败，稍后自动重试':!rows.length ?
+    (perf.groups.length?'此时段没有该指标的有效数据':'所选时段暂无请求记录') :
+    (perf.unavailable?.length?'部分来源暂时无法同步，显示已有记录':'');
+  const more=$('rank-more');
+  more.hidden=rows.length<=5;
+  more.textContent=rankExpanded?'收起':'展开全部 '+rows.length+' 个模型';
+  more.setAttribute('aria-expanded',String(rankExpanded));
+}
+$('rank-metric').onchange=()=>{rankExpanded=false;renderRanking();};
+$('rank-more').onclick=()=>{rankExpanded=!rankExpanded;renderRanking();};
+$('rank-period').onchange=()=>setPerfPeriod($('rank-period').value);
+
 function renderPerformance(){
   const sort = $('perf-sort').value, model = $('perf-model').value;
   const rows = perf.groups.filter(row=>!model || model===row.id).sort((left,right)=>right[sort]-left[sort]);
@@ -110,7 +169,10 @@ async function loadPerformance(force=false){
     if(!result.ok) throw Error();
     const changed = JSON.stringify(perf.groups)!==JSON.stringify(result.groups);
     perf.groups = result.groups;
+    const redrawRank=changed || force || !perf.updated || perf.loadError || String(perf.unavailable)!==String(result.unavailable);
     perf.unavailable = result.unavailable;
+    perf.loadError=false;
+    if(redrawRank) renderRanking();
     const picker = $('perf-model');
     if(picker.options.length!==CATALOG.length+1){
       picker.replaceChildren(new Option('全部模型',''),...CATALOG.map(model=>new Option(model.name,model.id)));
@@ -118,7 +180,11 @@ async function loadPerformance(force=false){
     if(changed || force || !perf.updated || $('perf-status').textContent || result.unavailable.length) renderPerformance();
     perf.updated = Date.now();
   }catch(error){
-    if(request===perf.request) $('perf-status').textContent = '历史记录暂时无法读取，稍后自动重试';
+    if(request===perf.request){
+      perf.loadError=true;
+      $('perf-status').textContent = '历史记录暂时无法读取，稍后自动重试';
+      renderRanking();
+    }
   }finally{
     if(request===perf.request) perf.pending=false;
   }
@@ -126,12 +192,21 @@ async function loadPerformance(force=false){
 $('perf-period').addEventListener('click',event=>{
   const choice = event.target.closest('[data-span]');
   if(!choice) return;
-  perf.period = choice.dataset.span;
-  for(const button of $('perf-period').children) button.setAttribute('aria-pressed',String(button===choice));
-  $('perf-body').hidden = true;
-  perf.groups = [];
-  loadPerformance(true);
+  setPerfPeriod(choice.dataset.span);
 });
+function setPerfPeriod(period){
+  perf.period=period;
+  $('rank-period').value=period;
+  for(const button of $('perf-period').children) button.setAttribute('aria-pressed',String(button.dataset.span===period));
+  $('perf-body').hidden=true;
+  perf.groups=[];
+  perf.updated=0;
+  rankExpanded=false;
+  $('rank-list').replaceChildren();
+  $('rank-more').hidden=true;
+  $('rank-status').textContent='正在汇总请求记录…';
+  loadPerformance(true);
+}
 $('perf-model').onchange = $('perf-sort').onchange = ()=>{
   perf.selected=''; perf.expanded=false; renderPerformance();
 };

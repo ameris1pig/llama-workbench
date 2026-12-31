@@ -2,7 +2,7 @@
 
 Windows 上的本地大模型控制台：网页里选模型、GPU、上下文，启停 llama.cpp / DSpine / Strata / Magnitude，走 OpenAI 兼容接口。
 
-本仓库是**控制台源码**，不含引擎二进制、不含模型权重。当前版本 **v0.9.6**。
+本仓库是**控制台源码**，不含引擎二进制、不含模型权重。当前版本 **v0.9.7**。
 
 详细迁移步骤（解压包、局域网入口、测速）见 [`info.md`](info.md)。
 
@@ -111,8 +111,12 @@ Strata 不要指望坏掉的「只传本地空清单」路径；用页面检查�
 
 在线更新完成后，关于页可查看结果和恢复上一版。启动验证失败时自动尝试回退。备份位于 workbench/.update-online，启动日志位于 logs/workbench/update-start.log。断电或回退失败请保留备份，不要反复覆盖。
 
-## v0.9.6 开发与测试
+## v0.9.7 开发与测试
 
 源码模式请保留整个 workbench 目录，运行启动脚本后通过浏览器访问控制台。index.html 是模板，样式和脚本在 ui_* 文件中。server.py 负责服务装配和引擎管理，主机探针、模型预设、推理采样、用量统计和路由分别在 host_probe、builtin_models、inference_metrics、usage_store、web_routes。
 
 Windows 下从仓库根目录运行 `python -B -m unittest discover -s workbench -v`。用 `python -B workbench/pack_console.py` 生成升级包；source_bundle.py 将分模块源码合并为兼容 v0.9.5 的独立运行文件。不要手动向 ZIP 添加模块。
+
+## 模型排名和容量
+
+用量页按模型合并各引擎与配置，可切换八项指标和五个时段。排名与「历史推理表现」共用时段，但不受单模型筛选限制。没有有效样本的指标不参与排名。首页容量按模型库最近一次扫描结果计算，共用文件只计一次，手动增删文件后点击「刷新模型库」。
