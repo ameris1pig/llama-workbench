@@ -867,7 +867,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>模型控制台</h1>
           <div class="meta">
-            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.4</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
+            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.5</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
             <span><b>防火墙</b> <span id="fw">检查中</span></span>
             <span class="mhide"><b>刷新</b> 每 2s · <span id="ts">--</span></span>
           </div>
@@ -1019,7 +1019,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>关于</h1>
           <div class="meta">
-            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.4</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button>  |  单机模型管理 / 启动 / 监控</span>
+            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.5</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
           </div>
         </div>
         <div id="eng-overview"></div>
@@ -3748,12 +3748,34 @@ document.addEventListener('click', e=>{
   }
 });
 
-let WB_UPD = null;
-async function checkWorkbenchUpdate(){
+let WB_UPD = null, wbSwitching = false;
+async function updateHistory(){
+  try {
+    const h = await getJSON('/api/workbench-history');
+    const r = h.result;
+    const el = $('wb-restore');
+    el.hidden = !h.restore || h.pending;
+    if(h.restore) el.textContent = '恢复 v'+h.restore;
+    $('wb-history').textContent = h.pending ? '正在验证启动…' : r ?
+      (new Date(r.time*1000).toLocaleString()+' · '+r.old+' → '+r.new+' · '+
+       (r.ok ? '已验证' : r.recovered ? '失败，已恢复旧版' : '恢复未完成，请检查升级日志')) : '';
+  } catch(e) { /* Older servers have no history endpoint. */ }
+}
+$('wb-restore').onclick = ()=>{
+  if(confirm('恢复上次在线升级前的控制台？后端将重启，模型配置不会覆盖。')) applyWorkbenchUpdate(true);
+};
+window.addEventListener('wb-login-complete',()=>checkWorkbenchUpdate());
+$('wb-check').onclick=()=>checkWorkbenchUpdate(true);
+async function checkWorkbenchUpdate(force=false){
+  if(wbSwitching) return;
+  if(force) msg('正在检查 GitHub 更新…',true);
+  updateHistory();
   try{
-    const d = await getJSON('/api/workbench-update');
+    const d = await getJSON('/api/workbench-update'+(force?'?refresh=1':''));
+    if(!d.ok){ if(force) msg(d.error || '未能检查更新',false); return; }
     WB_UPD = d;
-    if(!d || !d.newer) return;
+    if(!d.newer){ if(force) msg('当前已是最新版本',true); return; }
+    if(force) msg('发现新版本 v'+d.latest,true);
     const label = '更新到 v ' + String(d.latest||'').replace(/^[vV]\s*/, '');
     ['ver-upd','ver-upd-about'].forEach(id=>{
       const el = $(id);
@@ -3762,27 +3784,41 @@ async function checkWorkbenchUpdate(){
       el.disabled = false;
       el.textContent = label;
     });
-  }catch(e){}
+  }catch(e){ if(force) msg('检查失败，请检查网络或重新登录',false); }
 }
-async function applyWorkbenchUpdate(){
-  ['ver-upd','ver-upd-about'].forEach(id=>{ const el=$(id); if(el){ el.disabled = true; el.textContent = '正在从 GitHub 更新…'; }});
+async function applyWorkbenchUpdate(rollback=false){
+  if(wbSwitching) return;
+  wbSwitching = true;
+  const buttons = ['ver-upd','ver-upd-about','wb-restore'].map(id=>$(id)).filter(Boolean);
+  const labels = buttons.map(el=>el.textContent);
+  buttons.forEach(el=>{ el.disabled=true; el.textContent=rollback?'正在恢复…':'正在下载并验证…'; });
   try{
-    const d = await post('/api/workbench-update', {});
-    if(!d || !d.ok) throw new Error((d && d.error) || '更新失败');
-    const want = String((d.latest || (WB_UPD && WB_UPD.latest) || '')).replace(/^[vV]\s*/, '');
-    for(let i=0;i<40;i++){
-      await new Promise(r=>setTimeout(r, 700));
-      try{
-        const h = await getJSON('/api/health');
-        const got = String(h.version||'').replace(/^[vV]\s*/, '');
-        if(got && want && got === want){ location.reload(); return; }
-        if(h && h.ok){ location.reload(); return; }
-      }catch{}
+    const d = await post(rollback?'/api/workbench-rollback':'/api/workbench-update',
+                         rollback?{}:{version:WB_UPD?.latest});
+    if(!d?.ok) throw new Error(d?.error || '更新失败');
+    if(d.already){ msg('当前已是最新版本',true); return; }
+    if(!d.latest || !d.old_pid) throw new Error('未收到可以核验的版本和进程号');
+    buttons.forEach(el=>el.textContent='正在验证新进程…');
+    const until=Date.now()+135000;
+    let pid=null, count=0;
+    while(Date.now()<until){
+      await new Promise(r=>setTimeout(r,1000));
+      const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),2500);
+      let h;
+      try { h=await getJSON('/api/health',{signal:ctl.signal,cache:'no-store'}); }
+      catch(e){ count=0; continue; } finally { clearTimeout(timer); }
+      if(!h?.ok || !h.pid || h.pid===d.old_pid || h.updating){ count=0; continue; }
+      count=pid===h.pid ? count+1 : 1; pid=h.pid;
+      if(count<3) continue;
+      if(h.version===d.latest){ location.reload(); return; }
+      if(h.version===d.previous) throw new Error('切换失败，已恢复 v'+h.version+'。请刷新并重新登录。');
+      throw new Error('实际启动版本与目标不符，请检查升级日志。');
     }
-    location.reload();
-  }catch(e){
-    ['ver-upd','ver-upd-about'].forEach(id=>{ const el=$(id); if(el){ el.disabled = false; el.textContent = '更新失败，重试'; }});
-    msg(String(e.message || e), false);
+    throw new Error('未能确认升级结果，请检查 logs/workbench/update-start.log，勿重复更新。');
+  }catch(e){ msg(String(e.message || e),false); }
+  finally{
+    wbSwitching=false;
+    buttons.forEach((el,i)=>{ el.disabled=false; el.textContent=labels[i]; });
   }
 }
 
@@ -3927,6 +3963,7 @@ async function applyWorkbenchUpdate(){
     $('tokinput').value = '';
     document.getElementById('tokmask').hidden = true;
     GATE_SHOWN = false;
+    window.dispatchEvent(new Event('wb-login-complete'));
     // 登录前 /api/models 被挡过，CATALOG 可能是空的：登录后补拉一次再刷新
     try{ const d = await getJSON('/api/models'); CATALOG = d.models || []; }catch(e){}
     await refreshContextResults();

@@ -11,6 +11,7 @@ import ctypes
 import bench_all
 import engine_storage
 import engine_versions
+import update_guard
 import model_download, model_library
 import lan_tls
 import ssl
@@ -82,135 +83,71 @@ def workbench_update(force=False):
     info = {"ok": True, "current": WB_VERSION, "latest": WB_VERSION,
             "newer": False, "url": WB_GITHUB, "tag": ""}
     slug = _github_slug()
-    if slug and "/" in slug:
+    if slug != update_guard.REPO:
+        return dict(ok=False, error='非官方更新源')
+    if slug and '/' in slug:
         api = "https://api.github.com/repos/%s/releases/latest" % slug
         req = urllib.request.Request(api, headers={"User-Agent": "llama-workbench", "Accept": "application/vnd.github+json"})
         try:
             with urllib.request.urlopen(req, timeout=8) as resp:
                 body = json.loads(resp.read().decode("utf-8", "replace"))
-            tag = str(body.get("tag_name") or body.get("name") or "")
-            info["tag"] = tag
-            info["latest"] = re.sub(r"^[vV]\s*", "", tag) or WB_VERSION
-            info["url"] = str(body.get("html_url") or ("https://github.com/%s/releases" % slug))
-            info["newer"] = _ver_newer(info["latest"], WB_VERSION)
-            info["zip"] = "https://codeload.github.com/%s/zip/refs/tags/%s" % (slug, tag)
-            for asset in body.get("assets") or []:
-                name = str(asset.get("name") or "")
-                if name.lower().endswith(".zip") and "console" in name.lower():
-                    info["zip"] = asset.get("browser_download_url")
-                    break
+            info.update(update_guard.release(body))
+            info['newer'] = _ver_newer(info['latest'], WB_VERSION)
         except Exception as e:
-            info["ok"] = False
-            info["error"] = str(e)
-    _WB_UPDATE_CACHE["ts"] = now
-    _WB_UPDATE_CACHE["data"] = info
+            info.update(ok=False, error=str(e))
+    _WB_UPDATE_CACHE.update(ts=now, data=info)
     return info
 
 
-_WB_KEEP = {"config.json", "llama-active.json", "magnitude-active.json",
-            "benchmarks.json", "context-speeds.json", "models_extra.json"}
+_ADMIN_GATE = threading.Lock()
 
 
-def _wb_find_src(unpacked):
-    for p in unpacked.rglob("server.py"):
-        if (p.parent / "index.html").exists() and (p.parent / "version.json").exists():
-            return p.parent
-    return None
+def _supervise_update(prepared, rollback):
+    # The main serving loop can finish; this non-daemon thread remains the supervisor.
+    time.sleep(0.9)
+    try:
+        _HTTPD.shutdown()
+        _HTTPD.server_close()
+        update_guard.switch(ROOT, WORKBENCH_PORT, prepared, rollback)
+    except Exception as error:
+        print('升级异常，备份已保留：', error, flush=True)
 
 
-def _update_plan(src, latest):
-    meta = json.loads((src / 'version.json').read_text(encoding='utf-8'))
-    if meta.get('version') != latest:
-        raise ValueError('安装包与发布版本不一致')
-    plan = []
-    for item in sorted(src.iterdir()):
-        name = item.name.casefold()
-        if not item.is_file() or name in _WB_KEEP or name.startswith('.'):
-            continue
-        if item.suffix.lower() not in {'.py', '.html', '.bat', '.cmd', '.cs', '.json', '.md', '.js', '.css'}:
-            continue
-        if item.suffix.lower() == '.py':
-            compile(item.read_bytes(), item.name, 'exec')
-        plan.append((item, HERE / item.name))
-    pack_root = src.parent if src.name == 'workbench' else src
-    for name in ('启动控制台.bat', '生成局域网入口.cmd', 'info.md'):
-        if (pack_root / name).is_file():
-            plan.append((pack_root / name, ROOT / name))
-    return sorted(plan, key=lambda pair: pair[1].name == 'version.json')
-
-
-def apply_workbench_update():
+def apply_workbench_update(rollback=False, expected=None):
     if not _RESTART_LOCK.acquire(blocking=False):
-        return {'ok': False, 'error': '正在更新、重启或关闭'}
-    restarting = False
+        return dict(ok=False, error='正在更新、重启或关闭')
+    started = False
+    pending = None
     try:
-        out = _apply_workbench_update()
-        restarting = out.get('ok') and not out.get('already')
-        return out
+        if model_download.job.get('running') or any(j.get('state') in ('queued','running') for j in ENGINE_JOBS.copy().values()):
+            return dict(ok=False, error='请等待模型下载或引擎任务结束')
+        if any(not p.get('ready_seen') for p in PENDING.copy().values()):
+            return dict(ok=False, error='请等待模型启动完成')
+        if BIND_HOST not in ('127.0.0.1', '0.0.0.0', 'localhost'):
+            return dict(ok=False, error='当前绑定地址无法进行本机健康检查，请使用离线升级包')
+        info = None if rollback else workbench_update(force=True)
+        if info is not None:
+            if not info['ok']:
+                return info
+            if not info['newer']:
+                return dict(ok=True, already=True, latest=WB_VERSION)
+            if expected and expected != info['latest']:
+                return dict(ok=False, error='发布版本已变化，请刷新后确认')
+        prepared = update_guard.prepare(ROOT, WB_VERSION, info)
+        store, folder, plan, marker = prepared
+        update_guard.write_json(store / 'pending.json', marker)
+        pending = store / 'pending.json'
+        threading.Thread(target=_supervise_update, args=(prepared, rollback), daemon=False).start()
+        started = True
+        return dict(ok=True, old_pid=os.getpid(), latest=marker['new'], previous=WB_VERSION)
     except Exception as exc:
-        return {'ok': False, 'error': str(exc)}
+        return dict(ok=False, error=str(exc))
     finally:
-        if not restarting:
+        if not started:
             _RESTART_LOCK.release()
+            if pending:
+                pending.unlink(missing_ok=True)
 
-
-def _apply_workbench_update():
-    info = workbench_update(force=True)
-    if not info.get("ok"):
-        return info
-    if not info.get("newer"):
-        return {"ok": True, "already": True, "current": WB_VERSION, "latest": info.get("latest")}
-    url = info.get("zip") or ""
-    if not url:
-        return {"ok": False, "error": "GitHub 上没有可下载的控制台包"}
-    tmp = Path(tempfile.mkdtemp(prefix='.update-', dir=HERE))
-    applied = []
-    keep_backup = False
-    zpath = tmp / "console.zip"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "llama-workbench", "Accept": "application/octet-stream"})
-        with urllib.request.urlopen(req, timeout=60) as resp, open(zpath, "wb") as f:
-            shutil.copyfileobj(resp, f)
-        unpacked = tmp / "unpacked"
-        with zipfile.ZipFile(zpath) as zf:
-            zf.extractall(unpacked)
-        src = _wb_find_src(unpacked)
-        if src is None:
-            return {"ok": False, "error": "下载的包里没有控制台文件"}
-        plan = _update_plan(src, info['latest'])
-        backups = tmp / 'backup'
-        for _, dst in plan:
-            if dst.exists():
-                backup = backups / dst.relative_to(ROOT)
-                backup.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(dst, backup)
-        for item, dst in plan:
-            os.replace(item, dst)
-            applied.append(dst)
-        out = _start_restart_worker()
-        if not out.get('ok'):
-            raise RuntimeError(out.get('error', '无法请求重启'))
-        out.update(copied=[p.relative_to(ROOT).as_posix() for p in applied],
-                   latest=info['latest'], msg='控制台已更新，正在重启后端，模型进程未动')
-        return out
-    except Exception as exc:
-        failed = []
-        for dst in reversed(applied):
-            backup = backups / dst.relative_to(ROOT)
-            try:
-                if backup.exists():
-                    os.replace(backup, dst)
-                else:
-                    dst.unlink(missing_ok=True)
-            except OSError:
-                failed.append(dst.name)
-        keep_backup = bool(failed)
-        if failed:
-            return dict(ok=False, error=f'{exc}；回滚未完成：{failed}，备份保留在 {tmp.name}/backup')
-        return dict(ok=False, error=str(exc) + ('；已回滚' if applied else ''))
-    finally:
-        if not keep_backup:
-            shutil.rmtree(tmp, ignore_errors=True)
 
 # Windows 下后端可能以无控制台方式运行（重启按钮/分离启动），
 # 所有临时子进程都加 CREATE_NO_WINDOW，避免每 2 秒轮询弹出终端窗口。
@@ -4115,11 +4052,17 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 return self._json({"ok": True, "pid": os.getpid(),
                                    "version": WB_VERSION,
+                                   "updating": (HERE / ".update-online/pending.json").exists(),
                                    "setup": not (ACCESS.record or os.environ.get("WB_TOKEN", "").strip()),
                                    "runtime_ok": EXE.exists(),
                                    "gpu_modes": list(GPU_MODES.keys())})
+            if path == '/api/workbench-history':
+                state = update_guard.state(ROOT)
+                last = state.get('last', {})
+                return self._json(dict(ok=True, result=state.get('result'), pending=state['pending'],
+                                       restore=last.get('old') if last.get('new') == WB_VERSION else None))
             if path == "/api/workbench-update":
-                return self._json(workbench_update())
+                return self._json(workbench_update(force=parse_qs(u.query).get('refresh') == ['1']))
             if path == "/api/log":
                 mid = parse_qs(u.query).get("id", [""])[0]
                 return self._send(200, tail_log(mid), "text/plain; charset=utf-8")
@@ -4144,6 +4087,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 500)
 
     def do_POST(self):
+        if not _ADMIN_GATE.acquire(blocking=False):
+            return self._json(dict(ok=False, error='有管理请求正在执行，请稍后再试'))
+        try:
+            if _RESTART_LOCK.locked() or (HERE / '.update-online/pending.json').exists():
+                return self._json(dict(ok=False, error='工作台正在切换版本或重启，请稍候'))
+            return self._admin_post()
+        finally:
+            _ADMIN_GATE.release()
+
+    def _admin_post(self):
         if not self._origin_ok():
             return self._json({"ok": False, "error": "origin rejected"}, 403)
         u = urlparse(self.path)
@@ -4193,7 +4146,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/stop":
                 return self._json(stop_model(int(payload.get("pid", 0) or 0)))
             if u.path == "/api/workbench-update":
-                return self._json(apply_workbench_update())
+                return self._json(apply_workbench_update(expected=payload.get('version')))
+            if u.path == '/api/workbench-rollback':
+                return self._json(apply_workbench_update(rollback=True))
             if u.path == "/api/restart":
                 return self._json(request_restart())
             if u.path == "/api/shutdown":

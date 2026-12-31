@@ -6,7 +6,7 @@ import server
 
 
 def put_site(archive):
-    files = ["access.py", "bench_all.py", "bench_catalog.py", "bench_dspine.py", "bench_fallback.py",
+    files = ["update_guard.py", "version.json", "access.py", "bench_all.py", "bench_catalog.py", "bench_dspine.py", "bench_fallback.py",
              "build-dspine.cmd", "index.html", "lan_tls.py", "LanClient.cs", "make_client.py",
              "engine_storage.py", "engine_versions.py", "model_library.py", "model_download.py", "performance.py", "server.py", "start-workbench.bat", "strata-template.json"]
     for name in files:

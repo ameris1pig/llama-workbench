@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import tempfile
 import threading
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import pack_console
 import server as wb
+import update_guard as guard
 
 
 class UpdateTests(unittest.TestCase):
@@ -18,73 +20,105 @@ class UpdateTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.site = self.root / 'workbench'
         self.site.mkdir()
-        self.old = {'index.html': 'old', 'server.py': 'old = True', 'config.json': 'private'}
+        self.old = {'index.html': 'old', 'server.py': 'old = True', 'config.json': 'private',
+                    'version.json': json.dumps({'version': wb.WB_VERSION})}
         for name, content in self.old.items():
             (self.site / name).write_text(content)
-        self.data = {'a.py': 'added = True', 'server.py': 'updated = True',
-                     'index.html': 'new', 'config.json': 'replace', 'version.json': '{"version":"1.0"}'}
+        self.plan = {name: b'pass' for name in guard.NAMES}
+        self.plan[guard.META] = json.dumps(dict(version='1.0.0', github=wb.WB_GITHUB)).encode()
         self.lock = threading.Lock()
         env = patch.multiple(wb, HERE=self.site, ROOT=self.root, _RESTART_LOCK=self.lock,
-                             workbench_update=lambda **kw: dict(ok=True, newer=True, latest='1.0',
-                                                               zip='https://example.invalid/test'))
+                             ENGINE_JOBS={}, PENDING={}, BIND_HOST='127.0.0.1')
         env.start()
         self.addCleanup(env.stop)
 
-    def run_update(self, restart=True):
+    def package(self):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, 'w') as z:
-            for name, text in self.data.items():
-                z.writestr('workbench/' + name, text)
-        stream.seek(0)
-        with patch.object(wb.urllib.request, 'urlopen', return_value=stream), patch.object(
-                wb, '_start_restart_worker', return_value=dict(ok=restart)):
-            return wb.apply_workbench_update()
+            for n, data in self.plan.items():
+                z.writestr(n, data)
+            z.writestr('README-升级.txt', 'notes')
+        return stream.getvalue()
+
+    def prepare(self):
+        with patch.object(guard, 'download', return_value=self.plan):
+            return guard.prepare(self.root, wb.WB_VERSION, {'latest':'1.0.0'})
 
     def check_old(self):
-        self.assertFalse(self.lock.locked())
-        self.assertEqual({p.name: p.read_text() for p in self.site.iterdir()}, self.old)
+        for n, content in self.old.items():
+            self.assertEqual((self.site / n).read_text(), content)
+        self.assertFalse((self.site / 'access.py').exists())
 
     def test_partial_install(self):
+        prepared = self.prepare()
         replace = os.replace
         def fail(src, dst):
-            if dst.name == 'server.py':
+            if dst.name == 'server.py' and Path(src).read_bytes() == b'pass':
                 raise PermissionError('busy')
             replace(src, dst)
-        with patch.object(os, 'replace', side_effect=fail):
-            self.assertIn('已回滚', self.run_update()['error'])
+        with patch.object(os, 'replace', side_effect=fail), patch.object(guard, 'launch'):
+            guard.switch(self.root, 1, prepared)
+        self.assertTrue(guard.state(self.root)['result']['recovered'])
         self.check_old()
 
     def test_restart_rejected(self):
-        self.assertFalse(self.run_update(False)['ok'])
+        with patch.object(guard, 'launch', side_effect=[RuntimeError('failed'), object()]) as launch:
+            guard.switch(self.root, 1, self.prepare())
+        self.assertEqual(launch.call_count, 2)
         self.check_old()
 
     def test_invalid_package(self):
-        self.data['server.py'] = 'def broken('
-        self.assertFalse(self.run_update()['ok'])
+        self.plan['workbench/server.py'] = b'def bad('
+        with self.assertRaises(SyntaxError):
+            guard.unpack(self.package(), '1.0.0')
         self.check_old()
 
-    def test_success_and_busy(self):
-        self.assertTrue(self.run_update()['ok'])
-        self.assertEqual((self.site / 'config.json').read_text(), 'private')
-        self.assertEqual((self.site / 'index.html').read_text(), 'new')
-        self.assertFalse(self.run_update()['ok'])
+    def test_manual_restore(self):
+        with patch.object(guard, 'launch'):
+            guard.switch(self.root, 1, self.prepare())
+            self.assertEqual((self.site/'config.json').read_text(), 'private')
+            guard.switch(self.root, 1, guard.prepare(self.root, '1.0.0'), True)
+        self.check_old()
 
     def test_release_allowlist(self):
         self.assertTrue(all(p.is_file() for p in pack_console.files()))
-        (self.site / 'private.py').touch()
-        with patch.multiple(pack_console, HERE=self.site, ROOT=self.root):
-            names = {p.name for p in pack_console.files()}
-            self.assertFalse(names & {'private.py', 'models_extra.json', 'config.json'})
+        self.assertEqual(guard.unpack(self.package(), '1.0.0'), self.plan)
+        self.plan['workbench/config.json'] = b'no'
+        with self.assertRaises(ValueError):
+            guard.unpack(self.package(), '1.0.0')
+        self.assertFalse({'config.json','private.py','models_extra.json'} & set(guard.PUBLIC_FILES))
 
     def test_rollback_blocked_preserves_backup(self):
-        replace = os.replace
-        def fail(src, dst):
-            if dst.name == 'server.py' or ('backup' in src.parts and dst.name == 'index.html'):
-                raise PermissionError('busy')
-            replace(src, dst)
-        with patch.object(os, 'replace', side_effect=fail):
-            self.assertIn('回滚未完成', self.run_update()['error'])
-        backup, = self.site.glob('.update-*/backup/workbench/index.html')
-        self.assertEqual(backup.read_text(), 'old')
-        self.assertFalse((self.site / 'a.py').exists())
+        prepared = self.prepare()
+        with patch.object(guard, 'install', side_effect=PermissionError('busy')):
+            with self.assertRaises(PermissionError):
+                guard.switch(self.root, 1, prepared)
+        self.assertEqual((prepared[1]/'workbench/index.html').read_text(), 'old')
+        self.assertFalse(guard.state(self.root)['result']['recovered'])
+
+    def test_asset_required(self):
+        for assets in ([], [{'name':'other-console.zip'}]):
+            with self.assertRaises(ValueError):
+                guard.release(dict(tag_name='v1.0.0',assets=assets))
+
+    def test_digest_mismatch(self):
+        data = self.package()
+        with patch.object(guard.urllib.request,'urlopen',return_value=io.BytesIO(data)):
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                guard.download(dict(zip='https://example.invalid/test',size=len(data),digest='0'*64))
+        self.check_old()
+
+    def test_busy(self):
+        with patch.dict(wb.model_download.job, running=True):
+            self.assertFalse(wb.apply_workbench_update()['ok'])
+        with patch.dict(wb.ENGINE_JOBS, test={'state':'queued'}):
+            self.assertFalse(wb.apply_workbench_update()['ok'])
         self.assertFalse(self.lock.locked())
+
+    def test_thread_failure(self):
+        with patch.object(wb,'workbench_update',return_value=dict(ok=True,newer=True,latest='1.0.0')), patch.object(
+                guard,'download',return_value=self.plan), patch.object(threading.Thread,'start',side_effect=RuntimeError('busy')):
+            self.assertFalse(wb.apply_workbench_update()['ok'])
+        self.assertFalse(self.lock.locked())
+        self.assertFalse(guard.state(self.root)['pending'])
+        self.check_old()

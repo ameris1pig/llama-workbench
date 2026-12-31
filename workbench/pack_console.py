@@ -5,31 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-PUBLIC_FILES = (
-    "CHANGELOG.md",
-    "LanClient.cs",
-    "access.py",
-    "bench_all.py",
-    "bench_catalog.py",
-    "bench_contexts.py",
-    "bench_dspine.py",
-    "bench_fallback.py",
-    "build-dspine.cmd",
-    "engine_storage.py",
-    "engine_versions.py",
-    "fix-lan-ADMIN.bat",
-    "index.html",
-    "lan_tls.py",
-    "make_client.py",
-    "model_download.py",
-    "model_library.py",
-    "open-lan.bat",
-    "performance.py",
-    "server.py",
-    "start-workbench.bat",
-    "strata-template.json",
-    "version.json",
-)
+from update_guard import PUBLIC_FILES
 
 
 def files():
