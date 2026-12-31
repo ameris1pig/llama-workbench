@@ -126,3 +126,95 @@
   document.getElementById('add-ok').addEventListener('click', doAddSave);
   addDlg.addEventListener('keydown', e=>{ if(e.key === 'Escape') addDlg.hidden = true; });
 })();
+(()=>{
+  const dlg=document.getElementById('hf-search');
+  if(!dlg) return;
+  const input=dlg.querySelector('input');
+  const status=dlg.querySelector('#hf-status'), results=dlg.querySelector('#hf-results');
+  let timer, request;
+  function reset(){
+    clearTimeout(timer);
+    request?.abort();
+    request=null;
+    results.replaceChildren();
+    status.textContent='输入关键词搜索 GGUF 模型';
+  }
+  async function expand(details,repo){
+    if(!details.open || details.dataset.busy) return;
+    details.dataset.busy='1';
+    const list=details.lastElementChild;
+    list.textContent='读取量化版本…';
+    try{
+      const {rows,sha}=await hfRequest({action:'variants',repo});
+      rows.sort((a,b)=>a.size-b.size);
+      const budget=20*1024**3, moe=/A\d+(?:\.\d+)?B/i.test(repo);
+      const dense=rows.filter(r=>r.size<=budget);
+      const mid=rows.filter(r=>r.size<=36*1024**3 && /(?:IQ4_XS|Q4_K_M|Q4_K_S|Q3_K_XL|IQ3_S)(?:[-_.]|$)/i.test(r.file));
+      const pick=dense.filter(r=>/Q4_K_M|IQ4_XS|Q4_K_S|Q5_K_S/i.test(r.file)).pop()||dense.at(-1)||(moe&&mid.length?mid.find(r=>/IQ4_XS|Q4_K_M/i.test(r.file))||mid[0]:null);
+      list.textContent=!rows.length?'没有可下载的完整 GGUF 权重':
+        (pick&&pick.size<=budget?'3090 推荐：按 24 GiB 单卡预留 4 GiB，长上下文可能需要更多显存。':
+         pick?'3090 推荐：这是 MoE，权重不必整包进 24 GiB；长上下文仍可能要卸载或双卡。':'所有版本均超过 3090 显存，下载后可能无法单卡加载。');
+      for(const r of rows){
+        const line=document.createElement('div'), label=document.createElement('div');
+        line.className='hf-row';
+        const name=r.file.split('/').pop().replace(/(-00001-of-\d{5})?\.gguf$/i,'');
+        const quant=name.match(/(?:^|[-. ])((?:UD-)?(?:I?Q\d|TQ\d|BF16|F16|F32|FP16|MXFP4)[\w.-]*)$/i);
+        label.textContent=quant?quant[1]:name;
+        label.title=r.file;
+        const size=document.createElement('small');
+        size.textContent=hfSize(r.size)+(r.count>1?' · '+r.count+' 分片':'');
+        label.append(size);line.append(label);
+        if(pick===r){const badge=document.createElement('b');badge.textContent='3090 推荐';line.append(badge);}
+        const btn=document.createElement('button');btn.type='button';btn.className='mini';
+        const active=downloadState.running && downloadState.repo===repo && downloadState.file===r.file;
+        btn.textContent=r.installed?'已下载':active?'任务中':'下载';
+        btn.disabled=r.installed||active;
+        btn.onclick=async()=>{
+          btn.disabled=true;btn.textContent='准备中';
+          try{
+            await hfRequest({action:'online',repo,sha,file:r.file});
+            dlg.close();await updateDownload();
+            document.getElementById('hf-task').scrollIntoView({block:'nearest'});
+          }catch(e){status.textContent=e.message;btn.disabled=false;btn.textContent='下载';}
+        };
+        line.append(btn);list.append(line);
+      }
+    }catch(e){list.textContent=e.message+'，收起后重新展开可重试';}
+    finally{delete details.dataset.busy;}
+  }
+  async function search(){
+    reset();
+    const q=input.value.trim();
+    if(!q) return;
+    const ctrl=request=new AbortController();
+    const timeout=setTimeout(()=>ctrl.abort(),15000);
+    status.textContent='正在搜索…';
+    try{
+      const response=await fetch('https://huggingface.co/api/models?filter=gguf&limit=20&search='+encodeURIComponent(q),{signal:ctrl.signal});
+      if(!response.ok) throw new Error();
+      const models=await response.json();
+      if(request!==ctrl) return;
+      for(const model of models){
+        if(!/^[a-z0-9_.-]+[/][a-z0-9_.-]+$/i.test(model.id)) continue;
+        const details=document.createElement('details'),summary=document.createElement('summary');
+        const link=document.createElement('a'), meta=document.createElement('small');
+        summary.textContent=model.id;
+        link.href='https://huggingface.co/'+model.id;
+        link.target='_blank'; link.rel='noopener noreferrer';
+        link.textContent='打开仓库 ↗';
+        meta.textContent='下载 '+Number(model.downloads||0).toLocaleString()+' 次 · 喜欢 '+Number(model.likes||0).toLocaleString();
+        summary.append(meta);details.append(summary,document.createElement('div'));
+        details.ontoggle=async()=>{await expand(details,model.id);if(details.open) details.lastElementChild.append(link);};
+        results.append(details);
+      }
+      status.textContent=results.childElementCount?'显示 '+results.childElementCount+' 个 GGUF 仓库，展开查看量化版本和大小':'未找到 GGUF 模型，请换个关键词';
+    }catch{
+      if(request===ctrl) status.textContent='搜索失败，请检查网络后点击搜索重试';
+    }finally{ clearTimeout(timeout); }
+  }
+  document.getElementById('hf-open').onclick=()=>{reset();input.value='';dlg.showModal();input.focus();};
+  dlg.querySelector('#hf-close').onclick=()=>dlg.close();
+  dlg.onclose=reset;
+  dlg.querySelector('form').onsubmit=e=>{e.preventDefault();search();};
+  input.oninput=e=>{reset();if(!e.isComposing && input.value.trim()) timer=setTimeout(search,400);};
+})();

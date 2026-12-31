@@ -152,6 +152,11 @@ def handler_for(wb):
                 if u.path != "/api/access-token" and wb.bench_all.status(wb)["running"]:
                     return self._json({"ok": False, "error": "请先停止测速，再执行此操作"})
                 if u.path == "/api/model-download":
+                    if payload.get('action'):
+                        def refresh_download():
+                            with wb._MODELS_LOCK:
+                                wb._refresh_catalog()
+                        return self._json(wb.model_download.online(payload, wb.MODELS, wb.CATALOG, refresh_download))
                     model = next((item for item in wb.CATALOG if item["id"] == payload.get("id")), None)
                     if not model:
                         return self._json({"ok": False, "error": "未知模型"})

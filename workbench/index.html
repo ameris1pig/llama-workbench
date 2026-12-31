@@ -8,6 +8,23 @@
 <style>
 /* wb-include: ui_theme.css */
 </style>
+<style>
+#hf-search{width:min(560px,94vw);padding:20px;border:1px solid var(--line);border-radius:16px;color:var(--ink);background:var(--card);box-shadow:0 16px 60px #0003}
+#hf-search::backdrop{background:#10182666}
+#hf-search header,#hf-search form{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#hf-search input{min-width:0;flex:1;padding:9px 12px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px}
+#hf-status,#hf-results small{color:var(--sub);font-size:12px}
+#hf-results{max-height:48vh;overflow:auto;margin-top:8px}
+#hf-results summary{cursor:pointer;font-size:14px;color:var(--ink);padding:10px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#hf-results details>div{background:var(--bg);padding:10px;color:var(--sub);font-size:12px;border-radius:8px}
+#hf-results summary small{padding-left:16px}
+.hf-row,#hf-task:not([hidden]){display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);color:var(--ink)}
+.hf-row>div,#hf-task>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.hf-row b{color:var(--ok)}
+#hf-task small,#hf-task progress{display:block;width:100%;color:var(--sub);accent-color:var(--theme)}
+#hf-task progress{height:7px}
+#hf-cancel{color:var(--bad)}
+</style>
 <script>
 try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') document.documentElement.dataset.theme=_t;}catch(e){}
 </script>
@@ -88,7 +105,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>模型控制台</h1>
           <div class="meta">
-            <span><b>版本</b> <span id="ver" class="workbench-version">v 1.0.0</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
+            <span><b>版本</b> <span id="ver" class="workbench-version">v 1.0.1</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
             <span><b>防火墙</b> <span id="fw">检查中</span></span>
             <span class="mhide"><b>刷新</b> 每 2s · <span id="ts">--</span></span>
           </div>
@@ -112,12 +129,17 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
             <div class="mhead">
               <span class="mh-model">模型<button type="button" class="bolt" id="bench-all" data-bench="" title="全部测速" aria-label="全部测速"></button><small id="bench-progress" aria-live="polite"></small></span><span>上下文</span><span class="mh-mod">多模态 / 草稿</span><span>GPU</span><span>启动</span>
             </div>
+            <div id="hf-task" hidden>
+              <div><strong id="hf-name"></strong><small id="hf-percent"></small><progress id="hf-progress" max="100"></progress></div>
+              <button class="mini" id="hf-toggle" type="button">暂停</button><button class="mini" id="hf-cancel" type="button">取消</button>
+            </div>
             <div id="modellist"><div class="card" style="border:0;padding:14px 0">读取中…</div></div>
           </div>
         </div>
         <div id="models-editbar" class="editbar">
           <button type="button" class="mini" id="models-edit-btn" data-act="models-edit-toggle" aria-pressed="false">编辑</button>
           <button type="button" class="mini" id="models-refresh-btn" data-act="models-refresh">刷新模型库</button>
+          <button type="button" class="mini" id="hf-open">添加</button>
           <span id="library-capacity" class="library-capacity" title="当前列表的权重、视觉投影、草稿和 PLE 文件，共用文件只计一次。刷新模型库后重新统计。" aria-live="polite">模型库合计 · 读取中</span>
           <span class="muted">确认删除会永久删除对应文件，共用文件保留。</span>
         </div>
@@ -262,7 +284,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>关于</h1>
           <div class="meta">
-            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 1.0.0</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
+            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 1.0.1</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
           </div>
         </div>
         <div id="eng-overview"></div>
@@ -398,6 +420,11 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
     </div>
   </div>
 </div>
+<dialog id="hf-search" aria-labelledby="hf-title">
+  <header><strong id="hf-title">添加模型 · Hugging Face</strong><button type="button" class="mini" id="hf-close">关闭</button></header>
+  <form><input type="search" aria-label="搜索在线模型" placeholder="搜索在线模型，例如 Qwen" autocomplete="off" autofocus><button class="mini">搜索</button></form>
+  <div id="hf-status" role="status"></div><div id="hf-results"></div>
+</dialog>
 <script>
 /* wb-include: ui_access.js */
 </script>
