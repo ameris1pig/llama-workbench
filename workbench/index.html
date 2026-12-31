@@ -88,7 +88,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>模型控制台</h1>
           <div class="meta">
-            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.7</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
+            <span><b>版本</b> <span id="ver" class="workbench-version">v 1.0.0</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
             <span><b>防火墙</b> <span id="fw">检查中</span></span>
             <span class="mhide"><b>刷新</b> 每 2s · <span id="ts">--</span></span>
           </div>
@@ -116,8 +116,8 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
           </div>
         </div>
         <div id="models-editbar" class="editbar">
-          <button type="button" class="mini" data-act="models-refresh" id="models-refresh-btn">刷新模型库</button>
           <button type="button" class="mini" id="models-edit-btn" data-act="models-edit-toggle" aria-pressed="false">编辑</button>
+          <button type="button" class="mini" id="models-refresh-btn" data-act="models-refresh">刷新模型库</button>
           <span id="library-capacity" class="library-capacity" title="当前列表的权重、视觉投影、草稿和 PLE 文件，共用文件只计一次。刷新模型库后重新统计。" aria-live="polite">模型库合计 · 读取中</span>
           <span class="muted">确认删除会永久删除对应文件，共用文件保留。</span>
         </div>
@@ -262,7 +262,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>关于</h1>
           <div class="meta">
-            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.7</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
+            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 1.0.0</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
           </div>
         </div>
         <div id="eng-overview"></div>

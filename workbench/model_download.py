@@ -1,3 +1,4 @@
+from pathlib import Path
 import hashlib
 import json
 import re
@@ -23,7 +24,7 @@ def files(model, main):
             continue
         if field != "file" and len(main.parents) < 2:
             raise ValueError("无效模型目录")
-        path = main if field == "file" else main.parents[1] / model[field]
+        path = main if field == "file" else main.parents[len(Path(model["file"]).parts)-1] / model[field]
         match = re.search(r"-00001-of-(\d{5})\.gguf$", path.name)
         if match:
             for index in range(1, int(match[1]) + 1):

@@ -95,7 +95,6 @@ async function applyWorkbenchUpdate(rollback=false){
   checkWorkbenchUpdate();
   try{ const d = await getJSON('/api/models'); CATALOG = d.models || []; }catch(e){ CATALOG = []; }
   await refreshContextResults();
-  refreshCatalogSpeeds();
   setInterval(refreshContextResults, 30000);
   setInterval(async()=>{
     if(!CATALOG.some(model=>model.downloading_pct!=null)) return;

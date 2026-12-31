@@ -44,12 +44,71 @@ class LibraryTests(unittest.TestCase):
         empty.mkdir()
         self.assertEqual(wb.save_models_dir(str(empty))['models'], [])
 
-    def test_strata_pack_stays_out_of_list(self):
+    def test_strata_bundle(self):
         ultra=self.put('strata/models/qwen4-35b-a3b/main/ultra/Ultra.gguf')
+        self.mark_generated(ultra)
         self.put('strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-PLE-Q4.gguf')
+        self.put('strata/models/other/ordinary.gguf')
         self.put('real/model.gguf')
-        self.assertEqual([m['name'] for m in self.refresh()], ['model'])
+        models = self.refresh()
+        self.assertEqual(len(models), 2)
+        self.assertEqual(sorted(m['file'] for m in wb.CATALOG), ['real/model.gguf', 'strata/models/other/ordinary.gguf'])
         self.assertTrue(ultra.exists())
+
+    def mark_generated(self, path):
+        path.with_name(path.name+'.prepared.json').write_text('{"tool":"converter","source":{"size":100}}')
+        self.put((path.parent.relative_to(self.root)/'pack/dense.bin').as_posix())
+
+    def test_moved_runtime_and_real_namesake(self):
+        self.mark_generated(self.put('new/location/renamed.gguf'))
+        self.put('new/location/standalone.gguf')
+        self.put('other/main/ultra/Ultra.gguf')
+        self.put('other/main/ultra/Ultra.gguf.prepared.json')
+        self.refresh()
+        self.assertEqual(sorted(m['file'] for m in wb.CATALOG),
+                         ['new/location/standalone.gguf','other/main/ultra/Ultra.gguf'])
+
+    def test_roles_without_filename_hints(self):
+        self.put('a.gguf'); self.put('b.gguf'); self.put('c.gguf'); self.put('Draft-7B.gguf')
+        data = {'a.gguf':{'general.type':'mmproj'}, 'b.gguf':{'general.architecture':'dflash'},
+                'c.gguf':{'general.type':'adapter'}, 'Draft-7B.gguf':{'general.type':'model',
+                'general.architecture':'test','test.context_length':8192}}
+        with patch.object(model_library,'read_gguf_info',side_effect=lambda p:data[p.name]):
+            self.refresh()
+        self.assertEqual([c['file'] for c in wb.CATALOG], ['Draft-7B.gguf'])
+
+    def test_library_capacity_deduplicates_shared_files(self):
+        a, b = wb.BASE_CATALOG[:2]
+        names = set(model_library.parts(a['file']) + model_library.parts(b['file']))
+        names.add(a['mmproj'])
+        self.assertEqual(a['mmproj'], b['mmproj'])
+        for name in names:
+            self.put(name)
+        self.put('not-in-use/mmproj-F16.gguf')
+        self.put('unfinished.gguf.part')
+        rows = self.refresh()
+        self.assertEqual(len(rows), 2)
+        expected = sum((self.root/n).stat().st_size for n in names)
+        self.assertEqual(sum(r['library_contribution_bytes'] for r in rows), expected)
+        with patch.object(model_library.os, 'walk', side_effect=AssertionError):
+            self.assertEqual(sum(r['library_contribution_bytes'] for r in wb.catalog()), expected)
+        (self.root/a['mmproj']).unlink()
+        self.assertEqual(sum(r['library_contribution_bytes'] for r in self.refresh()),
+                         expected-len(b'GGUF-test'))
+
+    def test_nested_family(self):
+        for f in ['A-7B-Q4_K_M','A-7B-UD-IQ2_XS','B-7B-Q8_0']:
+            self.put('深层/任意/混放/'+f+'.gguf')
+        self.put('other/C-9B/Q5_K_M.gguf')
+        self.assertEqual(sorted(m['name'] for m in self.refresh()),
+                         ['A-7B (Q4_K_M)', 'A-7B (UD-IQ2_XS)', 'B-7B (Q8_0)', 'C-9B (Q5_K_M)'])
+
+    def test_relocated_profile(self):
+        self.put('new/path/Foo-Q4.gguf')
+        profile = dict(file='old/Foo-Q4.gguf', id='foo', port=12345)
+        self.assertEqual(model_library.scan(self.root,[profile])[0]['id'],'foo')
+        self.put('second/Foo-Q4.gguf')
+        self.assertNotIn('foo',[m['id'] for m in model_library.scan(self.root,[profile])])
 
     def test_remove(self):
         first, second = wb.BASE_CATALOG[:2]
@@ -187,22 +246,3 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(wb.resolve_ctx(m,'32')[0],16384)
         with patch.object(wb,'_load_models_extra',return_value={'add':None}):
             self.assertEqual(wb._profiles(),wb.BASE_CATALOG)
-
-    def test_library_capacity_deduplicates_shared_files(self):
-        a, b = wb.BASE_CATALOG[:2]
-        names = set(model_library.parts(a['file']) + model_library.parts(b['file']))
-        names.add(a['mmproj'])
-        self.assertEqual(a['mmproj'], b['mmproj'])
-        for name in names:
-            self.put(name)
-        self.put('not-in-use/mmproj-F16.gguf')
-        self.put('unfinished.gguf.part')
-        rows = self.refresh()
-        self.assertEqual(len(rows), 2)
-        expected = sum((self.root/n).stat().st_size for n in names)
-        self.assertEqual(sum(r['library_contribution_bytes'] for r in rows), expected)
-        with patch.object(model_library.os, 'walk', side_effect=AssertionError):
-            self.assertEqual(sum(r['library_contribution_bytes'] for r in wb.catalog()), expected)
-        (self.root/a['mmproj']).unlink()
-        self.assertEqual(sum(r['library_contribution_bytes'] for r in self.refresh()),
-                         expected-len(b'GGUF-test'))
