@@ -1,4 +1,5 @@
 """Pack console-only overlay zip (no engines, no local secrets)."""
+import json
 import zipfile
 from pathlib import Path
 
@@ -50,4 +51,5 @@ def pack(target: Path):
 
 if __name__ == "__main__":
     import sys
-    pack(Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "Workbench-Console-0.9.1.zip"))
+    ver = json.loads((HERE / "version.json").read_text(encoding="utf-8")).get("version", "0.0.0")
+    pack(Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / ("Workbench-Console-%s.zip" % ver)))

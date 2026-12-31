@@ -67,27 +67,32 @@ def _ver_newer(latest, current):
     return a > b
 
 
-def workbench_update():
-    now = time.time()
-    if _WB_UPDATE_CACHE["data"] and now - _WB_UPDATE_CACHE["ts"] < 600:
-        return _WB_UPDATE_CACHE["data"]
-    info = {"ok": True, "current": WB_VERSION, "latest": WB_VERSION,
-            "newer": False, "url": WB_GITHUB, "tag": ""}
+def _github_slug():
     slug = WB_GITHUB
     if slug.startswith("https://github.com/"):
         slug = slug[len("https://github.com/"):]
-    slug = slug.strip("/")
+    return slug.strip("/")
+
+
+def workbench_update(force=False):
+    now = time.time()
+    if not force and _WB_UPDATE_CACHE["data"] and now - _WB_UPDATE_CACHE["ts"] < 600:
+        return _WB_UPDATE_CACHE["data"]
+    info = {"ok": True, "current": WB_VERSION, "latest": WB_VERSION,
+            "newer": False, "url": WB_GITHUB, "tag": ""}
+    slug = _github_slug()
     if slug and "/" in slug:
         api = "https://api.github.com/repos/%s/releases/latest" % slug
         req = urllib.request.Request(api, headers={"User-Agent": "llama-workbench", "Accept": "application/vnd.github+json"})
         try:
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with urllib.request.urlopen(req, timeout=8) as resp:
                 body = json.loads(resp.read().decode("utf-8", "replace"))
             tag = str(body.get("tag_name") or body.get("name") or "")
             info["tag"] = tag
             info["latest"] = re.sub(r"^[vV]\s*", "", tag) or WB_VERSION
             info["url"] = str(body.get("html_url") or ("https://github.com/%s/releases" % slug))
             info["newer"] = _ver_newer(info["latest"], WB_VERSION)
+            info["zip"] = "https://codeload.github.com/%s/zip/refs/tags/%s" % (slug, tag)
             for asset in body.get("assets") or []:
                 name = str(asset.get("name") or "")
                 if name.lower().endswith(".zip") and "console" in name.lower():
@@ -99,6 +104,65 @@ def workbench_update():
     _WB_UPDATE_CACHE["ts"] = now
     _WB_UPDATE_CACHE["data"] = info
     return info
+
+
+_WB_KEEP = {"config.json", "llama-active.json", "magnitude-active.json",
+            "benchmarks.json", "context-speeds.json", "models_extra.json"}
+
+
+def _wb_find_src(unpacked):
+    for p in unpacked.rglob("server.py"):
+        if (p.parent / "index.html").exists() and (p.parent / "version.json").exists():
+            return p.parent
+    return None
+
+
+def apply_workbench_update():
+    info = workbench_update(force=True)
+    if not info.get("ok"):
+        return info
+    if not info.get("newer"):
+        return {"ok": True, "already": True, "current": WB_VERSION, "latest": info.get("latest")}
+    url = info.get("zip") or ""
+    if not url:
+        return {"ok": False, "error": "GitHub 上没有可下载的控制台包"}
+    tmp = HERE / ".update-tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    zpath = tmp / "console.zip"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "llama-workbench", "Accept": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=60) as resp, open(zpath, "wb") as f:
+            shutil.copyfileobj(resp, f)
+        unpacked = tmp / "unpacked"
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(unpacked)
+        src = _wb_find_src(unpacked)
+        if src is None:
+            return {"ok": False, "error": "下载的包里没有控制台文件"}
+        copied = []
+        for item in src.iterdir():
+            if not item.is_file() or item.name in _WB_KEEP:
+                continue
+            if item.suffix in (".pyc", ".pem", ".key") or item.name.startswith("."):
+                continue
+            shutil.copy2(item, HERE / item.name)
+            copied.append("workbench/" + item.name)
+        pack_root = src.parent if src.name == "workbench" else src
+        for name in ("启动控制台.bat", "生成局域网入口.cmd", "info.md"):
+            p = pack_root / name
+            if p.is_file():
+                shutil.copy2(p, ROOT / name)
+                copied.append(name)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    out = request_restart()
+    out["copied"] = copied
+    out["latest"] = info.get("latest")
+    out["msg"] = "已覆盖控制台并重启后端，模型进程未动"
+    return out
 
 # Windows 下后端可能以无控制台方式运行（重启按钮/分离启动），
 # 所有临时子进程都加 CREATE_NO_WINDOW，避免每 2 秒轮询弹出终端窗口。
@@ -4058,6 +4122,8 @@ class Handler(BaseHTTPRequestHandler):
                                                payload.get("engine"), payload.get("draft_n_max")))
             if u.path == "/api/stop":
                 return self._json(stop_model(int(payload.get("pid", 0) or 0)))
+            if u.path == "/api/workbench-update":
+                return self._json(apply_workbench_update())
             if u.path == "/api/restart":
                 return self._json(request_restart())
             if u.path == "/api/shutdown":

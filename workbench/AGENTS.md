@@ -1,6 +1,6 @@
 # 工作台版本管理
 
-当前版本：`v0.9.1`。源码远程：GitHub `ameris1pig/llama-workbench`（仅控制台，不含引擎）。
+当前版本：`v0.9.2`。源码远程：GitHub `ameris1pig/llama-workbench`。其他电脑装过一次后，页面点更新即从 GitHub 覆盖控制台。
 
 ## 提交
 
