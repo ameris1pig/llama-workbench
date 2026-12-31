@@ -127,27 +127,32 @@ def _align_ctx(n):
     return max(1024, (n // 1024) * 1024)
 
 
+def _model_tokens(name):
+    stem = re.sub(r'-00001-of-\d{5}$', '', Path(name).stem.casefold())
+    stem = re.sub(r'(?:^|[-_. ])(?:ud[-_])?(?:i?q\d[\w_]*|bf16|f16|f32)$', '', stem)
+    return tuple(t for t in re.split(r'[-_. ]+', stem) if t and t not in ('mmproj', 'projector'))
+
+
 def pair_mmproj(rel, files):
-    folder = Path(rel).parent.as_posix()
-    stem = re.sub(r'-00001-of-\d{5}$', '', Path(rel).stem, flags=re.I).lower()
-    tokens = [t for t in re.split(r'[-_.]+', stem) if len(t) >= 3 and t not in ('gguf', 'ud', 'q4', 'q5', 'q6', 'q8', 'f16', 'f32', 'iq1', 'iq2', 'iq3', 'iq4')]
-    cands = []
+    folder = Path(rel).parent
+    identity = _model_tokens(rel)
+    exact, generic, models = [], [], []
     for name in files:
         p = Path(name)
-        if p.parent.as_posix() != folder:
+        if p.parent != folder:
             continue
-        low = p.name.lower()
-        if 'mmproj' not in low and 'projector' not in low:
-            continue
-        score = sum(1 for t in tokens if t in low)
-        cands.append((score, -len(p.name), name))
-    if not cands:
-        return None
-    if len(cands) == 1:
-        return cands[0][2]
-    cands.sort(reverse=True)
-    if cands[0][0] > 0:
-        return cands[0][2]
+        if re.search(r'(?:^|[-_. ])(?:mmproj|projector)(?:[-_. ]|$)', p.name, re.I):
+            tokens = _model_tokens(name)
+            if not tokens:
+                generic.append(name)
+            elif tokens == identity:
+                exact.append(name)
+        elif not AUX.search(p.name) and parts(name):
+            models.append(name)
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+    if models == [rel] and len(generic) == 1:
+        return generic[0]
     return None
 
 
@@ -197,17 +202,26 @@ def scan(root, profiles, reserved=()):
         chunks = parts(name)
         if not chunks or not all(f in files for f in chunks):
             continue
+        probed = probe_local(root, name, files)
+        key = hashlib.sha256(name.encode()).hexdigest()[:12]
+        port = 12000 + int(key, 16) % 20000
+        while port in ports:
+            port += 1
+        ports.add(port)
+        c = dict(id='local-'+key, alias='local-'+key,
+                 name=re.sub(r'-00001-of-\d{5}$','',path.stem),
+                 port=port, file=name,
+                 extra=['-ngl','999','-fa','on','--jinja','-np','1'], **probed)
         if name in known:
-            c = dict(known[name])
-        else:
-            key = hashlib.sha256(name.encode()).hexdigest()[:12]
-            port = 12000 + int(key, 16) % 20000
-            while port in ports:
-                port += 1
-            ports.add(port)
-            probed = probe_local(root, name, files)
-            c = dict(id='local-'+key, alias='local-'+key, name=re.sub(r'-00001-of-\d{5}$','',path.stem),
-                     port=port, file=name, extra=['-ngl','999','-fa','on','--jinja','-np','1'], **probed)
+            overlay = known[name]
+            for field in ('id','alias','name','port','extra','engines','draft','draft_min','draft_max',
+                          'draft_default','ple','dspine','magnitude_id','pin_gpu','embedding',
+                          'weight_bytes','ctx_safe'):
+                if overlay.get(field) not in (None, '', []):
+                    c[field] = overlay[field]
+            if overlay.get('mmproj') and overlay['mmproj'] in files:
+                c['mmproj'] = overlay['mmproj']
+                c['vision'] = True
         c['_parts'] = chunks
         c['_bytes'] = sum(files[f] for f in chunks)
         result.append(c)

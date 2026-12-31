@@ -129,7 +129,7 @@ h1{font-size:32px;height:48px;margin:0;font-weight:600;letter-spacing:-1px;line-
 .runlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .runitem{min-width:0}
 .runhead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 8px;min-width:0}
-.runhead b{font-size:32px;font-weight:600;line-height:1.25;flex:0 0 100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.runhead b{font-size:32px;font-weight:600;line-height:1.25;flex:0 0 100%;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
 .runhead .runver{font-size:10.5px;font-weight:400;color:var(--mut);white-space:nowrap;margin-left:0}
 .runmeta{font-size:11px;color:var(--mut);flex:none;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .runlinks{display:inline-flex;flex:none;gap:4px 12px;align-items:flex-end}
@@ -867,7 +867,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>模型控制台</h1>
           <div class="meta">
-            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.3</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
+            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.4</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
             <span><b>防火墙</b> <span id="fw">检查中</span></span>
             <span class="mhide"><b>刷新</b> 每 2s · <span id="ts">--</span></span>
           </div>
@@ -897,7 +897,6 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div id="models-editbar" class="editbar">
           <button type="button" class="mini" data-act="models-refresh" id="models-refresh-btn">刷新模型库</button>
           <button type="button" class="mini" id="models-edit-btn" data-act="models-edit-toggle" aria-pressed="false">编辑</button>
-          <button type="button" class="mini" id="models-add-btn" data-act="models-add-open" hidden>+ 新增模型</button>
           <span class="muted">确认删除会永久删除对应文件，共用文件保留。</span>
         </div>
       </div>
@@ -1020,7 +1019,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>关于</h1>
           <div class="meta">
-            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.3</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button>  |  单机模型管理 / 启动 / 监控</span>
+            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.4</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button>  |  单机模型管理 / 启动 / 监控</span>
           </div>
         </div>
         <div id="eng-overview"></div>
@@ -1315,9 +1314,9 @@ function ctxOptsOf(m){
 }
 // 这两个 Unsloth 分片版本的 Engram 表由主机映射，文件总大小不等于显存需求。
 const qwen4Single = new Set(['qwen4-35b-a3b-iq4xs','qwen4-35b-a3b-q3kxl']);
-function qwen4Fits3090(m, card, ctx){
+function qwen4FitsSingle(m, card, ctx){
   return qwen4Single.has(m.id) && ctx > 0 && ctx <= 65536 &&
-    card?.mem_total >= 24000 && /RTX 3090\b/i.test(card.name);
+    card?.mem_total >= 24000 && /NVIDIA|RTX/i.test(card.name);
 }
 function ctxDefaultOf(m, opts){
   opts = opts || ctxOptsOf(m);
@@ -1480,7 +1479,7 @@ function gpuPolicy(model,cfg){
     if(tested?.requires_dual || tested?.oom) return false;
     if(tested?.tps > 0 || (model.benchmark?.gpu === 'cuda'+index && model.benchmark.ctx === ctx && model.benchmark.tps > 0)) return true;
     const card = cards.find(card=>card.index === index);
-    if(qwen4Fits3090(model,card,ctx)) return true;
+    if(qwen4FitsSingle(model,card,ctx)) return true;
     const total = card?.mem_total;
     return !total || !(model.weight_bytes > total * 1048576);
   };
@@ -1497,7 +1496,7 @@ function speedHtml(m,cfg){
     const failed = contextResults[m.id+'-'+gpuModeOf(cfg)+'-'+CTX_PRESETS[cfg.ctx]]?.error;
     return '<span class="mspd">'+(failed ? '测速失败' : '未测速')+'</span>';
   }
-  const gpu = {cuda0:'RTX 3090',cuda1:'RTX 3060',both:'双卡',single:'单卡（用户确认）'}[r.gpu];
+  const gpu = {cuda0:LAST?.gpus?.find(g=>g.index===0)?.name || 'GPU 0',cuda1:LAST?.gpus?.find(g=>g.index===1)?.name || 'GPU 1',both:'双卡',single:'单卡（用户确认）'}[r.gpu];
   const note = r.historyCount ? [r.engine,gpu,fmtCtx(r.ctx),r.historyCount+' 次历史请求 · 按生成耗时加权'].join(' · ') :
     [r.engine, gpu, r.ctx ? (r.ctx/1024)+'K' : '引擎默认上下文', r.draft ? '草稿 '+r.draft : '',
     r.task==='embedding'?'向量输入吞吐量':r.task==='translation'?'英译中':'Python 编程', '预热后 '+r.samples.length+' 轮中位数',
@@ -1513,11 +1512,10 @@ function contextHeader(model,cfg,key,defKey,canSlide){
   const threshold = Math.max(...measured.map(item=>item.speed.tps)) * 0.95;
   const best = measured.filter(item=>item.speed.tps >= threshold).pop();
   const recommended = cfg.gpus.length && canSlide && measured.length > 1 && best?.key === key;
-  const note = !canSlide ? '固定' : key === defKey ? '默认' : ['512','1024'].includes(key) ? 'YaRN' : '';
+  const note = !canSlide ? '固定' : recommended ? '推荐' : key === defKey ? '默认' : ['512','1024'].includes(key) ? 'YaRN' : '';
   return speedHtml(model,{...cfg,ctx:key}) +
     '<span class="ctxval">'+esc(CTX_MAP[key].label.replace('K','k'))+'</span>' +
-    (note ? '<span class="ctxnote'+(note==='YaRN'?' yarn':'')+'">'+note+'</span>' : '') +
-    (recommended ? '<span class="ctxnote" title="同显卡下达到已测最高速度 95% 的最长上下文">推荐</span>' : '');
+    (note ? '<span class="ctxnote'+(note==='YaRN'?' yarn':'')+'"'+(note==='推荐'?' title="同显卡下达到已测最高速度 95% 的最长上下文"':'')+'>'+note+'</span>' : '');
 }
 function ctxSliderHtml(m, cfg){
   const opts = ctxOptsOf(m);
@@ -1678,7 +1676,7 @@ function cfgOf(m){
   const sup = modalityList(m).map(x=>x.key);
   c.mods = c.mods.filter(k=>sup.indexOf(k) >= 0);     // 默认不选任何多模态
   if(!Array.isArray(c.gpus)){
-    const preferred = LAST?.gpus?.find(g=>qwen4Fits3090(m,g,CTX_PRESETS[c.ctx]));
+    const preferred = LAST?.gpus?.find(g=>qwen4FitsSingle(m,g,CTX_PRESETS[c.ctx]));
     c.gpus = preferred ? [preferred.index] : m.dspine ? [0] : pool.slice();
   }
   const validGpu = c.gpus.filter(i=>pool.indexOf(i) >= 0);
@@ -2974,7 +2972,7 @@ function apiBlock(s, name, base, alias){
   const py = [
     'from openai import OpenAI',
     '',
-    'c = OpenAI(base_url="' + base + '", api_key="sk-no-key")   # 无鉴权，key 随便填',
+    'c = OpenAI(base_url="' + base + '", api_key="demo")   # 无鉴权，key 随便填',
     'r = c.chat.completions.create(',
     '    model="' + alias + '",',
     '    messages=[{"role": "user", "content": "你好"}],',
@@ -3006,7 +3004,7 @@ function strataBlock(s, t, base, alias){
   const py = [
     'from openai import OpenAI',
     '',
-    'c = OpenAI(base_url="' + base + '", api_key="sk-no-key")',
+    'c = OpenAI(base_url="' + base + '", api_key="demo")',
     'r = c.chat.completions.create(',
     '    model="' + alias + '",',
     '    messages=[{"role": "user", "content": "用一句话介绍你自己"}],',
@@ -3043,7 +3041,7 @@ function magBlock(s, t, base, mid){
   const py = [
     'from openai import OpenAI',
     '',
-    'c = OpenAI(base_url="' + base + '", api_key="sk-no-key")   # 本机回环无需鉴权，key 任意',
+    'c = OpenAI(base_url="' + base + '", api_key="demo")   # 本机回环无需鉴权，key 任意',
     'r = c.chat.completions.create(',
     '    model="' + mid + '",',
     '    messages=[{"role": "user", "content": "用一句话介绍你自己"}],',
@@ -3195,7 +3193,6 @@ document.addEventListener('click', async e=>{
     const bar = $('models-editbar');
     if(bar){
       bar.classList.toggle('editing', EDIT_MODE);
-      const ab = $('models-add-btn'); if(ab) ab.hidden = !EDIT_MODE;
       const eb = $('models-edit-btn');
       if(eb){ eb.textContent = EDIT_MODE ? '完成' : '编辑'; eb.setAttribute('aria-pressed', String(EDIT_MODE)); }
     }
@@ -3340,7 +3337,7 @@ document.addEventListener('click', async e=>{
     if(gpu !== 'both'){
       const idx = Number(String(gpu).replace('cuda', ''));
       const g = ((LAST && LAST.gpus) || []).find(x=>x.index === idx);
-      if(g && !qwen4Fits3090(m,g,CTX_PRESETS[ctx]) && toMiB(m.weight_bytes || m.size_bytes) > g.mem_total * 0.9){
+      if(g && !qwen4FitsSingle(m,g,CTX_PRESETS[ctx]) && toMiB(m.weight_bytes || m.size_bytes) > g.mem_total * 0.9){
         const ok = confirm('所选显卡显存 '+mib2gib(g.mem_total)+'，模型权重 '+mib2gib(toMiB(m.weight_bytes || m.size_bytes))+'。\n单卡放不下，会大量卸载到 CPU 或直接加载失败。\n仍要继续？');
         if(!ok) return;
       }
@@ -3360,7 +3357,7 @@ document.addEventListener('click', async e=>{
     const curS = ((LAST && LAST.servers) || []).find(x=>x.id === m.id);
     if(curS && curS.engine === 'strata'){ await stopByEngine(curS); return; }
     const sure = confirm('用 Strata 引擎启动 ' + m.name + '？\n\n' +
-      '· 固定占用两张显卡（会先停止占卡的实例，包括 3060 上的翻译模型）\n' +
+      '· 固定占用两张显卡（会先停止占卡的实例，包括副卡上的翻译模型）\n' +
       '· 上下文 ' + ctxLabelOf(m, cfg) +
       '，多模态 ' + (vision ? '视觉开' : '视觉关') + '\n' +
       '· 首次就绪约 3–5 分钟');

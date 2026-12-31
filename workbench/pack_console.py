@@ -5,24 +5,35 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-SKIP = {
-    "config.json", "llama-active.json", "magnitude-active.json",
-    "benchmarks.json", "context-speeds.json",
-}
+PUBLIC_FILES = (
+    "CHANGELOG.md",
+    "LanClient.cs",
+    "access.py",
+    "bench_all.py",
+    "bench_catalog.py",
+    "bench_contexts.py",
+    "bench_dspine.py",
+    "bench_fallback.py",
+    "build-dspine.cmd",
+    "engine_storage.py",
+    "engine_versions.py",
+    "fix-lan-ADMIN.bat",
+    "index.html",
+    "lan_tls.py",
+    "make_client.py",
+    "model_download.py",
+    "model_library.py",
+    "open-lan.bat",
+    "performance.py",
+    "server.py",
+    "start-workbench.bat",
+    "strata-template.json",
+    "version.json",
+)
 
 
 def files():
-    names = []
-    for path in HERE.iterdir():
-        if not path.is_file():
-            continue
-        if path.suffix in (".pyc", ".pem", ".key") or path.name.startswith(".") or path.name in SKIP:
-            continue
-        if path.name.startswith("index.html.bak") or ".bak_" in path.name:
-            continue
-        if path.suffix == ".log":
-            continue
-        names.append(path)
+    names = [HERE / name for name in PUBLIC_FILES]
     for name in ("info.md", "启动控制台.bat", "生成局域网入口.cmd"):
         p = ROOT / name
         if p.exists():

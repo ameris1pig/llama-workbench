@@ -24,6 +24,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -117,7 +118,43 @@ def _wb_find_src(unpacked):
     return None
 
 
+def _update_plan(src, latest):
+    meta = json.loads((src / 'version.json').read_text(encoding='utf-8'))
+    if meta.get('version') != latest:
+        raise ValueError('安装包与发布版本不一致')
+    plan = []
+    for item in sorted(src.iterdir()):
+        name = item.name.casefold()
+        if not item.is_file() or name in _WB_KEEP or name.startswith('.'):
+            continue
+        if item.suffix.lower() not in {'.py', '.html', '.bat', '.cmd', '.cs', '.json', '.md', '.js', '.css'}:
+            continue
+        if item.suffix.lower() == '.py':
+            compile(item.read_bytes(), item.name, 'exec')
+        plan.append((item, HERE / item.name))
+    pack_root = src.parent if src.name == 'workbench' else src
+    for name in ('启动控制台.bat', '生成局域网入口.cmd', 'info.md'):
+        if (pack_root / name).is_file():
+            plan.append((pack_root / name, ROOT / name))
+    return sorted(plan, key=lambda pair: pair[1].name == 'version.json')
+
+
 def apply_workbench_update():
+    if not _RESTART_LOCK.acquire(blocking=False):
+        return {'ok': False, 'error': '正在更新、重启或关闭'}
+    restarting = False
+    try:
+        out = _apply_workbench_update()
+        restarting = out.get('ok') and not out.get('already')
+        return out
+    except Exception as exc:
+        return {'ok': False, 'error': str(exc)}
+    finally:
+        if not restarting:
+            _RESTART_LOCK.release()
+
+
+def _apply_workbench_update():
     info = workbench_update(force=True)
     if not info.get("ok"):
         return info
@@ -126,9 +163,9 @@ def apply_workbench_update():
     url = info.get("zip") or ""
     if not url:
         return {"ok": False, "error": "GitHub 上没有可下载的控制台包"}
-    tmp = HERE / ".update-tmp"
-    shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix='.update-', dir=HERE))
+    applied = []
+    keep_backup = False
     zpath = tmp / "console.zip"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "llama-workbench", "Accept": "application/octet-stream"})
@@ -140,29 +177,40 @@ def apply_workbench_update():
         src = _wb_find_src(unpacked)
         if src is None:
             return {"ok": False, "error": "下载的包里没有控制台文件"}
-        copied = []
-        for item in src.iterdir():
-            if not item.is_file() or item.name in _WB_KEEP:
-                continue
-            if item.suffix in (".pyc", ".pem", ".key") or item.name.startswith("."):
-                continue
-            shutil.copy2(item, HERE / item.name)
-            copied.append("workbench/" + item.name)
-        pack_root = src.parent if src.name == "workbench" else src
-        for name in ("启动控制台.bat", "生成局域网入口.cmd", "info.md"):
-            p = pack_root / name
-            if p.is_file():
-                shutil.copy2(p, ROOT / name)
-                copied.append(name)
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+        plan = _update_plan(src, info['latest'])
+        backups = tmp / 'backup'
+        for _, dst in plan:
+            if dst.exists():
+                backup = backups / dst.relative_to(ROOT)
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(dst, backup)
+        for item, dst in plan:
+            os.replace(item, dst)
+            applied.append(dst)
+        out = _start_restart_worker()
+        if not out.get('ok'):
+            raise RuntimeError(out.get('error', '无法请求重启'))
+        out.update(copied=[p.relative_to(ROOT).as_posix() for p in applied],
+                   latest=info['latest'], msg='控制台已更新，正在重启后端，模型进程未动')
+        return out
+    except Exception as exc:
+        failed = []
+        for dst in reversed(applied):
+            backup = backups / dst.relative_to(ROOT)
+            try:
+                if backup.exists():
+                    os.replace(backup, dst)
+                else:
+                    dst.unlink(missing_ok=True)
+            except OSError:
+                failed.append(dst.name)
+        keep_backup = bool(failed)
+        if failed:
+            return dict(ok=False, error=f'{exc}；回滚未完成：{failed}，备份保留在 {tmp.name}/backup')
+        return dict(ok=False, error=str(exc) + ('；已回滚' if applied else ''))
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-    out = request_restart()
-    out["copied"] = copied
-    out["latest"] = info.get("latest")
-    out["msg"] = "已覆盖控制台并重启后端，模型进程未动"
-    return out
+        if not keep_backup:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 # Windows 下后端可能以无控制台方式运行（重启按钮/分离启动），
 # 所有临时子进程都加 CREATE_NO_WINDOW，避免每 2 秒轮询弹出终端窗口。
@@ -193,7 +241,7 @@ def pick_runtime():
 RUNTIME = pick_runtime()
 EXE = RUNTIME / "llama-server.exe"
 os.environ["PATH"] = str(RUNTIME) + os.pathsep + os.environ.get("PATH", "")
-# 模型库根目录：WB_MODELS 环境变量 > workbench/config.json > D:\AI_Models
+# 模型库根目录：WB_MODELS 环境变量 > workbench/config.json > 相邻或内置 MODELS
 CONFIG_FILE = HERE / "config.json"
 
 
@@ -208,7 +256,7 @@ def _load_models_dir():
             return Path(v)
     except Exception:
         pass
-    for candidate in (ROOT.parent / "MODELS", ROOT / "MODELS", Path(r"D:\AI_Models")):
+    for candidate in (ROOT.parent / "MODELS", ROOT / "MODELS"):
         if candidate.is_dir():
             return candidate
     return ROOT / "MODELS"
@@ -381,7 +429,7 @@ CATALOG = [
         "max_ctx": 262144,
         "vision": True,
         "tg": None,
-        "role": "100 ts 稠密多模态 Agent · 编程主力之一（仅 3090）",
+        "role": "100 ts 稠密多模态 Agent · 编程主力之一",
         "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
                   "-ctk", "q8_0", "-ctv", "q8_0",
                   "--no-mmproj-offload",
@@ -403,7 +451,7 @@ CATALOG = [
         "max_ctx": 262144,
         "vision": True,
         "tg": None,
-        "role": "120 ts 未审查 · 262K 上下文、视觉（单卡 3090）",
+        "role": "120 ts 未审查 · 262K 上下文、视觉（单卡）",
         "extra": ["-ngl", "999", "-fit", "off", "-fa", "on", "--jinja", "-np", "1",
                   "-ctk", "q8_0", "-ctv", "q8_0", "-b", "2048", "-ub", "256",
                   "--spec-type", "draft-mtp,ngram-mod", "--spec-draft-n-max", "1",
@@ -447,7 +495,7 @@ CATALOG = [
         "max_ctx": 262144,
         "vision": True,
         "tg": None,
-        "role": "80 ts 未审查 · 编程/长文主力（单卡 3090）",
+        "role": "80 ts 未审查 · 编程/长文主力（单卡）",
         "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
                   "-ctk", "q4_0", "-ctv", "q4_0",
                   "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
@@ -524,9 +572,11 @@ CATALOG.append({
     "id": "muse-glimmer-15-30b-uncensored", "name": "Muse Glimmer 1.5 30B Uncensored (HauhauCS Q4_K_P)",
     "alias": "muse-glimmer-1.5-uncensored", "port": 8085,
     "file": f"HauhauCS__{MUSE_RELEASE}/{MUSE_RELEASE}-Q4_K_P.gguf",
-    "mmproj": None, "ctx": 8192, "max_ctx": 262144, "ctx_selectable": True,
-    "vision": False, "tg": None, "role": "HauhauCS Aggressive · 仅文本",
-    "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1"],
+    "mmproj": f"HauhauCS__{MUSE_RELEASE}/mmproj-{MUSE_RELEASE}-f16.gguf",
+    "ctx": 8192, "max_ctx": 262144, "ctx_selectable": True,
+    "vision": True, "tg": None, "role": "HauhauCS Aggressive · 多模态",
+    "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
+              "--no-mmproj-offload"],
     "weight_bytes": 18441129344, "engines": ["llamacpp"],
 })
 
@@ -724,7 +774,6 @@ except OSError as exc:
 LOCK = threading.Lock()
 
 # Verified with: llama-server.exe --list-devices
-#   CUDA0: NVIDIA GeForce RTX 3090 (24575 MiB) / CUDA1: NVIDIA GeForce RTX 3060 (12287 MiB)
 # "both" = omit --device (llama.cpp auto split across both cards, same as the .bat files).
 GPU_MODES = {"both": None, "cuda0": "CUDA0", "cuda1": "CUDA1"}
 RUNTIME_INFO = {}  # pid -> {"gpu_mode": str, "id": str}  (instances started by this workbench)
@@ -1441,11 +1490,17 @@ def request_restart():
     """Restart workbench backend in-place via background worker."""
     if not _RESTART_LOCK.acquire(blocking=False):
         return {"ok": True, "already": True, "old_pid": os.getpid(), "msg": "后端正在重启中"}
+    out = _start_restart_worker()
+    if not out['ok']:
+        _RESTART_LOCK.release()
+    return out
+
+
+def _start_restart_worker():
     try:
         threading.Thread(target=_restart_worker, daemon=False).start()
         return {"ok": True, "old_pid": os.getpid(), "msg": "正在重启后端和前端"}
     except Exception as e:
-        _RESTART_LOCK.release()
         return {"ok": False, "error": "重启失败: %s" % e}
 LAST_FAIL = {}         # mid -> {id, name, engine, port, ts, reason, detail, log}  最近一次启动失败
 GEN_LATCH_S = 3.0      # 生成指示的保持时间，平滑 2 秒轮询造成的断续
@@ -2739,8 +2794,8 @@ def start_model(mid, gpu_mode="both", ctx_key=None, vision=None, engine=None, dr
     c = next((x for x in CATALOG if x["id"] == mid), None)
     if not c:
         return {"ok": False, "error": "未知模型 id: %s" % mid}
-    # 声明了 pin_gpu 的模型固定在自己的显卡上（如翻译模型常驻 3060），
-    # 忽略界面上的显卡选择，避免误放到 3090 上抢主模型显存。
+    # 声明了 pin_gpu 的模型固定在自己的显卡上，
+    # 忽略界面上的显卡选择，避免误放到主卡上抢主模型显存。
     if c.get("pin_gpu"):
         gpu_mode = c["pin_gpu"]
     if gpu_mode not in GPU_MODES:
@@ -3550,7 +3605,7 @@ def save_models_dir(raw):
         return {"ok": False, "error": "路径不能为空"}
     p = Path(s)
     if not p.is_absolute():
-        return {"ok": False, "error": "请填写绝对路径（例如 D:\\AI_Models）"}
+        return {"ok": False, "error": "请填写绝对路径（请选择模型库文件夹）"}
     if os.name == "nt":
         drive = os.path.splitdrive(str(p))[0]
         if drive:
