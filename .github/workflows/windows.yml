@@ -1,0 +1,39 @@
+name: Windows checks
+on:
+  push:
+    branches: [main, release-0.9.6]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      WB_BIND: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run isolated tests
+        run: |
+          New-Item -ItemType Directory -Force MODELS | Out-Null
+          python -m compileall -q workbench
+          if ($LASTEXITCODE) { exit 1 }
+          python -B -m unittest discover -s workbench -v
+      - name: Build console and verify release manifest
+        run: |
+          python -B workbench/pack_console.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -B -c "import sys,pathlib,json; sys.path.insert(0,'workbench'); import update_guard as g; v=json.loads(pathlib.Path('workbench/version.json').read_bytes())['version']; b=pathlib.Path('Workbench-Console-'+v+'.zip').read_bytes(); print('Verified',len(g.unpack(b,v)),g.sha(b))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-console
+          path: Workbench-Console-*.zip
+          if-no-files-found: error
+          retention-days: 7
