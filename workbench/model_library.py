@@ -239,6 +239,8 @@ def scan(root, profiles, reserved=()):
                                (c['mmproj'] or native))
         c['_parts'] = chunks
         c['_bytes'] = sum(files[f] for f in chunks)
+        # Retain the scan snapshot: catalog requests must not walk the model tree.
+        c['_library_files'] = {f: files[f] for f in owned(c) if f in files}
         result.append(c)
     order = {name:i for i,name in enumerate(known)}
     return sorted(result, key=lambda c: order.get(c['file'],len(order)))

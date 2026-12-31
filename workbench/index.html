@@ -88,7 +88,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>模型控制台</h1>
           <div class="meta">
-            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.6</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
+            <span><b>版本</b> <span id="ver" class="workbench-version">v 0.9.7</span><button type="button" class="wb-upd" id="ver-upd" hidden>有新版本</button></span>
             <span><b>防火墙</b> <span id="fw">检查中</span></span>
             <span class="mhide"><b>刷新</b> 每 2s · <span id="ts">--</span></span>
           </div>
@@ -118,6 +118,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div id="models-editbar" class="editbar">
           <button type="button" class="mini" data-act="models-refresh" id="models-refresh-btn">刷新模型库</button>
           <button type="button" class="mini" id="models-edit-btn" data-act="models-edit-toggle" aria-pressed="false">编辑</button>
+          <span id="library-capacity" class="library-capacity" title="当前列表的权重、视觉投影、草稿和 PLE 文件，共用文件只计一次。刷新模型库后重新统计。" aria-live="polite">模型库合计 · 读取中</span>
           <span class="muted">确认删除会永久删除对应文件，共用文件保留。</span>
         </div>
       </div>
@@ -176,6 +177,27 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="mmetrics" id="mon-usage-today"></div>
         <div id="mon-usage-live"></div>
       </div>
+      <section class="panel model-rank" aria-labelledby="rank-heading">
+        <div class="perf-head">
+          <h2 id="rank-heading">模型排名</h2>
+          <div class="perf-tools">
+            <select id="rank-metric" aria-label="排名指标">
+              <option value="output">输出 Token</option><option value="input">输入 Token</option>
+              <option value="count">请求次数</option><option value="speed">生成速度</option>
+              <option value="average">平均每次输出</option><option value="duration">生成总时长</option>
+              <option value="cache">缓存命中率</option><option value="draft">草稿接受率</option>
+            </select>
+            <select id="rank-period" aria-label="排名时段（与历史推理表现同步）">
+              <option value="today">今天</option><option value="24h">近 24 小时</option>
+              <option value="7d" selected>近 7 天</option><option value="30d">近 30 天</option><option value="all">全部时间</option>
+            </select>
+          </div>
+        </div>
+        <p class="perf-note" id="rank-note">同一模型合并不同配置，时段与历史推理表现同步。</p>
+        <ol id="rank-list" aria-label="按指标从高到低排名"></ol>
+        <div id="rank-status" class="perf-status" role="status">正在读取请求记录…</div>
+        <button type="button" class="perf-more" id="rank-more" aria-expanded="false" hidden>展开全部</button>
+      </section>
       <section class="panel" id="perf-panel" aria-label="历史推理表现">
         <div class="perf-head">
           <h2>历史推理表现</h2>
@@ -240,7 +262,7 @@ try{var _t=localStorage.getItem('wb_theme'); if(_t==='classic'||_t==='light') do
         <div class="panelhead">
           <h1>关于</h1>
           <div class="meta">
-            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.6</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
+            <span style="white-space:pre-wrap"><b>本地模型工作台 <span id="ver-about" class="workbench-version" style="color:var(--theme);text-transform:none">v 0.9.7</span></b><button type="button" class="wb-upd" id="ver-upd-about" hidden>有新版本</button> <button type="button" class="mini" id="wb-check">检查更新</button> <button type="button" class="mini" id="wb-restore" hidden>恢复上一版</button> <small id="wb-history" role="status"></small>  |  单机模型管理 / 启动 / 监控</span>
           </div>
         </div>
         <div id="eng-overview"></div>

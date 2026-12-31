@@ -777,3 +777,29 @@ html[data-theme="light"] td{border-bottom-color:var(--line)}
 .tokcard button{width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:var(--accent,#4a90d9);
   color:#fff;font-size:14px;cursor:pointer;}
 .tokcard button:hover{filter:brightness(1.08);}
+
+/* Library summary and model leaderboard */
+.editbar{flex-wrap:wrap}
+.library-capacity{margin-left:auto;font-size:13px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.library-capacity b{color:var(--ink);font-size:15px;margin-left:3px}
+.editbar.editing .muted{flex-basis:100%}
+.model-rank{min-width:0;font-variant-numeric:tabular-nums}
+.model-rank select{font:inherit;font-size:13px;cursor:pointer;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 10px;max-width:100%}
+.model-rank .perf-note{margin:7px 0 12px}
+#rank-list{margin:0;padding:0;list-style:none}
+.rank-entry{display:grid;grid-template-columns:32px minmax(0,1.35fr) minmax(80px,1fr) minmax(116px,auto);align-items:center;gap:16px;border-top:1px solid var(--line2);padding:13px 0;--perf-bar:color-mix(in srgb,var(--link) 72%,var(--vio))}
+.rank-entry .rank-place{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--dim);color:var(--sub);font-size:13px;font-weight:600}
+.rank-entry.leading{--perf-bar:var(--theme)}
+.leading .rank-place{background:color-mix(in srgb,var(--theme) 16%,transparent);color:var(--theme)}
+.rank-entry .perf-rail{height:8px}
+.rank-name{overflow-wrap:anywhere;font-size:14px;line-height:1.45}
+.rank-name small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+.rank-value{text-align:right;font-size:15px;white-space:nowrap}
+#rank-more{margin-top:6px}
+@media(max-width:680px){
+  .rank-entry{grid-template-columns:28px minmax(0,1fr) auto;gap:8px 12px}
+  .rank-entry .perf-rail{grid-row:2;grid-column:2/-1}
+  .rank-entry .rank-value{grid-column:3;grid-row:1;font-size:13px}
+  .rank-name{font-size:13px}
+  .library-capacity{font-size:12px}
+}
