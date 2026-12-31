@@ -108,11 +108,13 @@ class LibraryTests(unittest.TestCase):
         info = model_library.read_gguf_info(self.root/'pack/Qwen2-7B-Q4_K_M.gguf')
         self.assertEqual(info.get('general.architecture'), 'qwen2')
 
-    def test_builtin_overlay_still_probes_vision(self):
+    def test_builtin_overlay_preserves_fixed_context_and_native_vision(self):
         def s(text):
             b = text.encode()
             return struct.pack('<Q', len(b)) + b
-        first = next(c for c in wb.BASE_CATALOG if not c['file'].endswith('-00001-of-00002.gguf') and not c.get('dspine'))
+        first = next(c for c in wb.BASE_CATALOG if c['engines'] == ['magnitude'])
+        for chunk in model_library.parts(first['file']):
+            self.put(chunk)
         blob = b'GGUF' + struct.pack('<I', 3) + struct.pack('<Q', 0) + struct.pack('<Q', 2)
         blob += s('general.architecture') + struct.pack('<I', 8) + s('qwen3')
         blob += s('qwen3.context_length') + struct.pack('<I', 4) + struct.pack('<I', 131072)
@@ -122,7 +124,9 @@ class LibraryTests(unittest.TestCase):
         self.put(str(Path(first['file']).parent/'mmproj-F16.gguf'))
         rows = {m['id']: m for m in self.refresh()}
         m = rows[first['id']]
-        self.assertEqual(m['max_ctx'], 131072)
+        for field in ('ctx', 'max_ctx', 'ctx_selectable'):
+            self.assertEqual(m[field], first[field])
+        self.assertFalse(m['vision_selectable'])
         self.assertTrue(m['vision'])
 
     def test_projection_identity(self):
@@ -135,3 +139,51 @@ class LibraryTests(unittest.TestCase):
         self.assertIsNone(pair(name, [name, 'pack/Other.gguf', generic]))
         self.assertIsNone(pair(name, [name, exact, 'pack/mmproj-TextOnly-7B-F32.gguf']))
         self.assertEqual(pair(name, [name, exact, other]), exact)
+
+        self.assertIsNone(pair(name, [name, generic, other]))
+        self.assertIsNone(pair(name, [name, 'pack/mmproj-00001-of-00002.gguf']))
+
+    def test_profile_projector_policy(self):
+        name = 'pack/Alpha.gguf'
+        generic = 'pack/mmproj-F16.gguf'
+        chosen = 'other/mmproj-F32.gguf'
+        self.put(name)
+        self.put(generic)
+        def row(**options):
+            return model_library.scan(self.root, [dict(file=name, port=1234, **options)])[0]
+        self.assertEqual(row()['mmproj'], generic)
+        for path in (None, chosen):
+            m = row(mmproj=path, vision=True)
+            self.assertIsNone(m['mmproj'])
+            self.assertFalse(m['vision'])
+            self.assertNotIn(generic, model_library.owned(m))
+        self.put(chosen)
+        m = row(mmproj=chosen, vision=False)
+        self.assertEqual(m['mmproj'], chosen)
+        self.assertFalse(m['vision'])
+
+    def test_builtin_context_and_vision_defaults_without_header(self):
+        for c in wb.BASE_CATALOG:
+            for part in model_library.parts(c['file']):
+                self.put(part)
+            if c.get('mmproj'):
+                self.put(c['mmproj'])
+        rows = {m['id']: m for m in model_library.scan(self.root, wb.BASE_CATALOG)}
+        for c in wb.BASE_CATALOG:
+            with self.subTest(profile=c['id']):
+                for field in ('ctx', 'max_ctx', 'ctx_selectable', 'mmproj', 'vision'):
+                    self.assertEqual(rows[c['id']][field], c[field], field)
+
+    def test_invalid_entries_do_not_hide_good_profiles(self):
+        valid = dict(file='sample.gguf', port=12123, ctx=16384, max_ctx=32768,
+                     ctx_selectable=False, role='说明')
+        self.put(valid['file'])
+        with patch.object(wb,'_load_models_extra', return_value={'add': [
+                {}, {'file':'a.gguf'}, dict(valid, ctx='bad'), dict(valid,mmproj=[]), valid]}):
+            self.assertEqual(len(wb._profiles()),len(wb.BASE_CATALOG)+1)
+            m, = self.refresh()
+            self.assertEqual((m['role'],m['ctx'],m['max_ctx']),('说明',16384,32768))
+            self.assertFalse(m['ctx_selectable'])
+            self.assertEqual(wb.resolve_ctx(m,'32')[0],16384)
+        with patch.object(wb,'_load_models_extra',return_value={'add':None}):
+            self.assertEqual(wb._profiles(),wb.BASE_CATALOG)
