@@ -2,7 +2,7 @@
 
 Windows 上的本地大模型控制台：网页里选模型、GPU、上下文，启停 llama.cpp / DSpine / Strata / Magnitude，走 OpenAI 兼容接口。
 
-本仓库是**控制台源码**，不含引擎二进制、不含模型权重。当前版本 **v0.9.3**。
+本仓库是**控制台源码**，不含引擎二进制、不含模型权重。当前版本 **v0.9.4**。
 
 详细迁移步骤（解压包、局域网入口、测速）见 [`info.md`](info.md)。
 
@@ -30,7 +30,7 @@ git clone https://github.com/ameris1pig/llama-workbench.git
 1. 双击根目录 `启动控制台.bat`。
 2. 脚本会找真实 Python，起 `workbench\server.py`，端口 **8090**，等 `/api/health` 后打开 `http://127.0.0.1:8090/`。
 3. 第一次应出现设口令页（约 12–128 字符，不含空格）。口令哈希在当前用户 `LocalAppData\LlamaWorkbench`，按安装路径隔离，**不要从旧电脑拷过来**。
-4. 关于页指定**模型库目录**。查找顺序：环境变量 `WB_MODELS` → 已保存路径 → 工作台旁 `MODELS` → 工作台内 `MODELS` → 本机历史默认路径。点确认才下载，已有文件不覆盖。
+4. 关于页指定**模型库目录**。查找顺序：环境变量 `WB_MODELS` → 已保存路径 → 工作台旁 `MODELS` → 工作台内 `MODELS`。点确认才下载，已有文件不覆盖。
 5. 关于页四张引擎卡：llama.cpp / DSpine 用本机已放好的运行时，或在页面里安装；Strata、Magnitude 一般在关于页一键安装（要联网）。
 6. 先用一个小模型试启动，再谈测速和局域网。
 
@@ -101,4 +101,4 @@ Strata 不要指望坏掉的「只传本地空清单」路径；用页面检查�
 
 ## 许可与范围
 
-个人自用控制台。引擎、模型各跟上游许可证。Issues 请带：Windows 版本、Python 版本、`logs\workbench\backend.log` 尾部、是否商店版 Python、8090 是否已被占用。
+个人自用控制台。引擎、模型各跟上游许可证。公开日志前请去除路径、地址和凭据。Issues 请带：Windows 版本、Python 版本、`logs\workbench\backend.log` 尾部、是否商店版 Python、8090 是否已被占用。
