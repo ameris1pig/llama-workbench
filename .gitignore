@@ -1,0 +1,35 @@
+# 运行时二进制（体积大、可重新下载）
+llama-b*/
+dspine-source/
+dspine-runtime/
+
+# 日志与调试残留
+logs/
+*.log
+
+# 浏览器用户数据副本（CDP 自动化遗留）
+_prof_*/
+**/_prof_*/
+
+# 归档中的压缩包与下载分片
+archive/*.zip
+archive/.parts_*/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 编辑期备份快照（内容已在提交中留存）
+*.bak_*
+
+# 下载残留与便携包产物（重新生成）
+*.part
+Muse-parts/
+/Workbench-Portable.zip
+
+# 本机运行配置、口令与密钥
+workbench/config.json
+workbench/llama-active.json
+workbench/magnitude-active.json
+**/*.pem
+**/*.key

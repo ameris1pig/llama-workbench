@@ -1,0 +1,48 @@
+{
+  "remove": [],
+  "add": [
+    {
+      "id": "qwen4-35b-a3b-q3kxl",
+      "name": "Qwen4-35B-A3B (UD-Q3_K_XL)",
+      "alias": "qwen4-35b-a3b-q3kxl",
+      "port": 8089,
+      "file": "unsloth__Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+      "mmproj": "unsloth__Qwen4-35B-A3B-GGUF/mmproj-F16.gguf",
+      "ctx": 65536,
+      "max_ctx": 1048576,
+      "vision": true,
+      "tg": null,
+      "role": "Unsloth · RTX 3090 单卡 · 64K",
+      "extra": [
+        "-ngl",
+        "999",
+        "-fa",
+        "on",
+        "--jinja",
+        "-np",
+        "1",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "--temp",
+        "1.0",
+        "--top-p",
+        "0.95",
+        "--top-k",
+        "20",
+        "--min-p",
+        "0.0",
+        "--repeat-penalty",
+        "1.0"
+      ],
+      "ctx_selectable": true,
+      "weight_bytes": 30881001760,
+      "ctx_safe": 65536,
+      "engines": [
+        "llamacpp"
+      ],
+      "custom": true
+    }
+  ]
+}

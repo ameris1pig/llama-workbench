@@ -1,0 +1,80 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import server as wb
+
+
+class LibraryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        env = patch.multiple(wb, MODELS=self.root, CATALOG=[], PENDING={},
+                             CONFIG_FILE=self.root/'settings.json', _magnitude_config=lambda:(None,None),
+                             _psutil_procs=lambda:[], mag_state=lambda force:{})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def put(self, name):
+        p = self.root/name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b'GGUF-test')
+        return p
+
+    def refresh(self):
+        result = wb.models_edit(dict(action='refresh'))
+        self.assertTrue(result['ok'], result.get('error'))
+        return result['models']
+
+    def test_inventory(self):
+        self.assertEqual(self.refresh(), [])
+        for name in ['.parts_x/m.gguf', 'mmproj-F16.gguf', 'dflash-m.gguf', 'm.gguf.part', 'dir/x-00001-of-00002.gguf']:
+            self.put(name)
+        self.assertEqual(self.refresh(), [])
+        self.put('dir/x-00002-of-00002.gguf')
+        self.assertEqual(len(self.refresh()), 1)
+        self.put('x.gguf')
+        with patch.object(wb.model_library,'scan',side_effect=AssertionError):
+            self.assertEqual(len(wb.catalog()), 1)
+        self.assertEqual(len(self.refresh()), 2)
+        empty=self.root/'empty'
+        empty.mkdir()
+        self.assertEqual(wb.save_models_dir(str(empty))['models'], [])
+
+    def test_strata_pack_stays_out_of_list(self):
+        ultra=self.put('strata/models/qwen4-35b-a3b/main/ultra/Ultra.gguf')
+        self.put('strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-PLE-Q4.gguf')
+        self.put('real/model.gguf')
+        self.assertEqual([m['name'] for m in self.refresh()], ['model'])
+        self.assertTrue(ultra.exists())
+
+    def test_remove(self):
+        first, second = wb.BASE_CATALOG[:2]
+        files = [self.put(f) for c in (first,second) for f in wb.model_library.parts(c['file'])]
+        shared = self.put(first['mmproj'])
+        self.assertEqual(len(self.refresh()), 2)
+        mid=first['id']
+        plan=wb.models_edit(dict(action='preview-remove', id=mid))
+        self.assertEqual(set(plan['files']), set(map(str,files[:2])))
+        req=dict(action='remove', id=mid, stamp=plan['stamp'])
+        with patch.object(wb,'_psutil_procs',return_value=[{'cmd':str(files[0])}]):
+            self.assertFalse(wb.models_edit(req)['ok'])
+        self.assertFalse(wb.models_edit(dict(action='remove',id=mid))['ok'])
+        files[0].write_bytes(b'GGUF-changed')
+        self.assertFalse(wb.models_edit(req)['ok'])
+        req['stamp']=wb.models_edit(dict(action='preview-remove',id=mid))['stamp']
+        self.assertTrue(wb.models_edit(req)['ok'])
+        self.assertFalse(any(p.exists() for p in files[:2]))
+        self.assertTrue(all(p.exists() for p in files[2:]+[shared]))
+        self.assertEqual(len(self.refresh()), 1)
+
+    def test_exclusive_auxiliary(self):
+        c=next(c for c in wb.BASE_CATALOG if c.get('dspine'))
+        main=self.put(c['file'])
+        draft=self.put(c['draft'])
+        plan=wb.models_edit(dict(action='preview-remove',id=c['id']))
+        self.assertEqual(set(plan['files']), {str(main),str(draft)})
+        self.assertTrue(wb.models_edit(dict(action='remove',id=c['id'],stamp=plan['stamp']))['ok'])
+        self.assertFalse(main.exists() or draft.exists())
+        self.assertEqual(self.refresh(), [])
