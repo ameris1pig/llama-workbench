@@ -509,7 +509,7 @@ function renderModels(s, force){
       '</button><div class="mgroup-body"'+(open?'':' hidden')+'>' +
       members.map(x=>x.piece).join('') + '</div></div>';
   }
-  $('modellist').innerHTML = html || '<div class="card" style="border:0;padding:14px 0">模型库为空。放入 GGUF 文件后，点击「刷新模型库」。</div>';
+  $('modellist').innerHTML = html || '<div class="card" style="border:0;padding:14px 0">模型库为空。放入 GGUF 文件后，点击「刷新」。</div>';
   // 复用按钮容器，使「三圆 → 药丸」与「药丸 → 三圆」走 CSS 过渡
   $('modellist').querySelectorAll('.mcard[data-id]').forEach(c=>{
     const na = c.querySelector('.acts'), oa = oldActs.get(c.dataset.id);
