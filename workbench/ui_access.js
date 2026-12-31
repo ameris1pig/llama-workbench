@@ -139,6 +139,49 @@
     results.replaceChildren();
     status.textContent='输入关键词搜索 GGUF 模型';
   }
+  function recommendQuant(rows,gpus){
+    const cards = (Array.isArray(gpus) ? gpus : []).filter(g =>
+      Number.isFinite(g?.mem_total) && g.mem_total > 0);
+    const used = g => Number.isFinite(g.mem_used) && g.mem_used >= 0 && g.mem_used <= g.mem_total
+      ? g.mem_used : Infinity;
+    const gpu = cards.sort((a,b) => b.mem_total - a.mem_total || used(a) - used(b))[0];
+    if(!gpu) return {pick:null, note:'缺少有效的显存容量信息，暂不推荐量化版本。'};
+
+    const fmt = mib => (mib / 1024).toFixed(2) + ' GiB';
+    const total = gpu.mem_total;
+    const name = 'GPU' + (gpu.index == null ? '' : ' ' + gpu.index) + (gpu.name ? ' ' + gpu.name : '');
+    const prefix = (gpus.length > 1 ? '多卡仅按已知总显存最大的单卡估算，不叠加显存。' : '')
+      + name + ' 总显存 ' + fmt(total) + '，';
+    if(!Number.isFinite(used(gpu))) return {pick:null, note:prefix + '当前显存占用未知或异常，暂不推荐。'};
+    const free = total - gpu.mem_used;
+    const reserve = Math.max(1024, total / 6);
+    const budget = Math.max(0, free - reserve);
+    const note = prefix + '已用 ' + fmt(gpu.mem_used) + '，空闲 ' + fmt(free)
+      + '。上下文和运行开销预计需预留 ' + fmt(reserve) + '，权重预算约 ' + fmt(budget) + '。';
+    if(!budget) return {pick:null, note:note + '当前空闲显存不足，暂不推荐。'};
+
+    // 同一模型的常见 GGUF 格式按大致保真度排序，未知格式不凭文件大小推断质量。
+    const order = ('F32 FP32 BF16 F16 FP16 Q8_0 Q8_K Q6_K Q5_K_M Q5_K_S Q5_1 Q5_0 '
+      + 'Q4_K_M Q4_K_S IQ4_NL Q4_1 IQ4_XS Q4_0 MXFP4 Q3_K_L Q3_K_M IQ3_M IQ3_S '
+      + 'Q3_K_S IQ3_XS IQ3_XXS Q2_K Q2_K_S IQ2_M IQ2_S IQ2_XS IQ2_XXS TQ2_0 TQ1_0 IQ1_M IQ1_S').split(' ');
+    let pick = null, best = order.length, sized = false, fits = false;
+    for(const row of Array.isArray(rows) ? rows : []){
+      if(typeof row?.file !== 'string' || !Number.isFinite(row.size) || row.size <= 0) continue;
+      sized = true;
+      if(row.size > budget * 1024 ** 2) continue;
+      fits = true;
+      const file = row.file.split('/').pop().toUpperCase().replace(/(-\d{5}-OF-\d{5})?\.GGUF$/, '');
+      const rank = order.indexOf(file.split(/[-. ]/).pop());
+      if(rank >= 0 && (rank < best || (rank === best && row.size < pick.size))){
+        pick = row;
+        best = rank;
+      }
+    }
+    if(!pick) return {pick, note:note + (!sized ? '缺少有效的权重文件或大小信息。'
+      : fits ? '预算内的量化格式无法可靠排序，暂不推荐。'
+      : '已知大小的版本均超出当前单卡预算，可考虑释放显存或评估分层卸载。')};
+    return {pick, note:note + '按文件大小和常见量化质量粗估，无法保证能加载或推理，长上下文可能需要更多显存。'};
+  }
   async function expand(details,repo){
     if(!details.open || details.dataset.busy) return;
     details.dataset.busy='1';
@@ -146,14 +189,14 @@
     list.textContent='读取量化版本…';
     try{
       const {rows,sha}=await hfRequest({action:'variants',repo});
+      if(!details.isConnected || !details.open) return;
       rows.sort((a,b)=>a.size-b.size);
-      const budget=20*1024**3, moe=/A\d+(?:\.\d+)?B/i.test(repo);
-      const dense=rows.filter(r=>r.size<=budget);
-      const mid=rows.filter(r=>r.size<=36*1024**3 && /(?:IQ4_XS|Q4_K_M|Q4_K_S|Q3_K_XL|IQ3_S)(?:[-_.]|$)/i.test(r.file));
-      const pick=dense.filter(r=>/Q4_K_M|IQ4_XS|Q4_K_S|Q5_K_S/i.test(r.file)).pop()||dense.at(-1)||(moe&&mid.length?mid.find(r=>/IQ4_XS|Q4_K_M/i.test(r.file))||mid[0]:null);
-      list.textContent=!rows.length?'没有可下载的完整 GGUF 权重':
-        (pick&&pick.size<=budget?'3090 推荐：按 24 GiB 单卡预留 4 GiB，长上下文可能需要更多显存。':
-         pick?'3090 推荐：这是 MoE，权重不必整包进 24 GiB；长上下文仍可能要卸载或双卡。':'所有版本均超过 3090 显存，下载后可能无法单卡加载。');
+      const {pick,note}=recommendQuant(rows,LAST?.gpus);
+      list.textContent=rows.length?'仓库版本 '+sha.slice(0,8)+' · '+note:'没有可下载的完整 GGUF 权重';
+      if(rows.some(r=>r.checking)){
+        const retry=document.createElement('button');retry.className='mini';retry.textContent='刷新校验结果';
+        retry.onclick=()=>expand(details,repo);list.append(retry);
+      }
       for(const r of rows){
         const line=document.createElement('div'), label=document.createElement('div');
         line.className='hf-row';
@@ -164,23 +207,25 @@
         const size=document.createElement('small');
         size.textContent=hfSize(r.size)+(r.count>1?' · '+r.count+' 分片':'');
         label.append(size);line.append(label);
-        if(pick===r){const badge=document.createElement('b');badge.textContent='3090 推荐';line.append(badge);}
+        if(pick===r){const badge=document.createElement('b');badge.textContent='单卡推荐';line.append(badge);}
         const btn=document.createElement('button');btn.type='button';btn.className='mini';
-        const active=downloadState.running && downloadState.repo===repo && downloadState.file===r.file;
-        btn.textContent=r.installed?'已下载':active?'任务中':'下载';
-        btn.disabled=r.installed||active;
+        const active=downloadState.tasks?.some(t=>t.repo===repo && t.file===r.file && t.sha===sha);
+        const caption=r.installed?'已下载':active?'任务中':r.checking?'校验中':r.update?'下载新版':downloadState.running?'加入队列':'下载';
+        if(r.update&&!r.installed) size.textContent+=' · 保留旧版';
+        btn.textContent=caption;
+        btn.disabled=!!(r.installed||active||r.checking);
         btn.onclick=async()=>{
           btn.disabled=true;btn.textContent='准备中';
           try{
             await hfRequest({action:'online',repo,sha,file:r.file});
             dlg.close();await updateDownload();
             document.getElementById('hf-task').scrollIntoView({block:'nearest'});
-          }catch(e){status.textContent=e.message;btn.disabled=false;btn.textContent='下载';}
+          }catch(e){status.textContent=e.message;btn.disabled=false;btn.textContent=caption;}
         };
         line.append(btn);list.append(line);
       }
     }catch(e){list.textContent=e.message+'，收起后重新展开可重试';}
-    finally{delete details.dataset.busy;}
+    finally{delete details.dataset.busy;if(details.open && details.repoLink) list.append(details.repoLink);}
   }
   async function search(){
     reset();
@@ -204,7 +249,7 @@
         link.textContent='打开仓库 ↗';
         meta.textContent='下载 '+Number(model.downloads||0).toLocaleString()+' 次 · 喜欢 '+Number(model.likes||0).toLocaleString();
         summary.append(meta);details.append(summary,document.createElement('div'));
-        details.ontoggle=async()=>{await expand(details,model.id);if(details.open) details.lastElementChild.append(link);};
+        details.repoLink=link;details.ontoggle=()=>expand(details,model.id);
         results.append(details);
       }
       status.textContent=results.childElementCount?'显示 '+results.childElementCount+' 个 GGUF 仓库，展开查看量化版本和大小':'未找到 GGUF 模型，请换个关键词';

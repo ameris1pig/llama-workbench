@@ -68,7 +68,10 @@ def handler_for(wb):
                 if path == "/api/benchmark":
                     return self._json(wb.bench_all.status(wb))
                 if path == "/api/model-download":
-                    return self._json(wb.model_download.job.copy())
+                    repo = parse_qs(u.query).get('repo', [''])[0]
+                    if repo:
+                        return self._json(wb.model_download.online(dict(action='variants', repo=repo), wb.MODELS, wb.CATALOG, None))
+                    return self._json(wb.model_download.snapshot(wb.MODELS))
                 if path == "/api/context-speeds":
                     return self._json(wb.bench_all.read(wb.bench_all.folder(wb) / "results.json"))
                 if path == "/api/models":
@@ -153,6 +156,8 @@ def handler_for(wb):
                     return self._json({"ok": False, "error": "请先停止测速，再执行此操作"})
                 if u.path == "/api/model-download":
                     if payload.get('action'):
+                        if not re.fullmatch('[0-9a-f]{12}', str(payload.get('owner', ''))):
+                            payload['owner'] = ''
                         def refresh_download():
                             with wb._MODELS_LOCK:
                                 wb._refresh_catalog()

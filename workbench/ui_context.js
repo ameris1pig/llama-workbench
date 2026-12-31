@@ -66,42 +66,76 @@ const boltIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 1 3 1
 $('bench-all').innerHTML = boltIcon;
 let benchState = {};
 function hfSize(n){return n<1024**3?(n/1024**2).toFixed(1)+' MiB':(n/1024**3).toFixed(2)+' GiB';}
+const hfOwner=(()=>{
+  const key='wb-download-device';
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>n.toString(16).padStart(2,'0')).join('');
+  try{
+    const saved=localStorage.getItem(key);
+    if(/^[a-f0-9]{12}$/.test(saved)) return saved;
+    localStorage.setItem(key,id);
+  }catch{}
+  return id;
+})();
 async function hfRequest(body){
-  const result=await post('/api/model-download',body);
+  const result=body.action==='variants'
+    ?await getJSON('/api/model-download?repo='+encodeURIComponent(body.repo))
+    :await post('/api/model-download',{...body,owner:hfOwner});
   if(!result.ok) throw new Error(result.error||'操作失败');
   return result;
 }
-function renderHfTask(s){
-  const bar=$('hf-task');
-  if(!bar) return;
-  bar.hidden=!(s.online && s.running);
-  if(bar.hidden) return;
-  $('hf-name').textContent=s.file.split('/').pop().replace(/-00001-of-\d{5}/,'');
-  $('hf-progress').value=s.percent;
-  $('hf-percent').textContent=(s.paused?'已暂停':s.phase)+' · '+s.percent+'% · '+hfSize(s.received)+' / '+hfSize(s.total);
-  $('hf-toggle').textContent=s.paused?'继续':'暂停';
-  for(const b of bar.querySelectorAll('button')) b.disabled=!!(s.finishing||s.cancelling);
-  const control=async action=>{
-    try{await hfRequest({id:s.id,action});await updateDownload();}
-    catch(e){msg(e.message,false);}
-  };
-  $('hf-toggle').onclick=()=>control(s.paused?'resume':'pause');
-  $('hf-cancel').onclick=()=>control('cancel');
+let hfPoll=0, downloadState={}, hfRevision;
+const hfPending=new Set();
+function renderHfTask(state){
+  const bar=$('hf-task'), tasks=state.tasks||[];
+  bar.hidden=!tasks.length;
+  const nodes=new Map(Array.from(bar.children,n=>[n.dataset.key,n]));
+  let position=0;
+  tasks.forEach((t,i)=>{
+    let row=nodes.get(t.id);
+    nodes.delete(t.id);
+    if(!row){
+      row=document.createElement('div');row.className='hf-transfer';row.dataset.key=t.id;
+      row.innerHTML='<div><strong></strong><small></small><progress max="100" aria-label="下载进度"></progress><small></small></div><button class="mini" type="button"></button><button type="button" class="mini hf-remove">取消</button>';
+    }
+    if(bar.children[i]!==row) bar.insertBefore(row,bar.children[i]||null);
+    const [name,source,progress,detail]=row.firstElementChild.children;
+    const [toggle,cancel]=row.querySelectorAll('button');
+    const mine=t.owner===hfOwner, waiting=t.state==='queued';
+    const retry=t.state==='failed'||t.state==='paused';
+    name.textContent=t.file.split('/').pop().replace(/-00001-of-\d{5}/,'');
+    source.textContent=(mine?'本浏览器':t.owner?'其他浏览器 · '+t.owner.slice(-6):'来源未知')+' · '+t.repo+' @ '+t.sha.slice(0,8);
+    const phase=t.cancelling?'清理中':waiting?'排队第 '+(++position)+' 位':t.state==='failed'?'失败':t.state==='paused'?'已暂停':t.phase;
+    progress.value=t.percent;
+    detail.textContent=phase+' · '+t.percent+'% · '+hfSize(t.received)+' / '+hfSize(t.total)+(t.error?' · '+t.error:'');
+    detail.className=t.error?'hf-error':'';
+    toggle.textContent=t.state==='failed'?'重试':retry?'继续':'暂停';
+    toggle.disabled=cancel.disabled=!!(t.finishing||t.cancelling||hfPending.has(t.id));
+    const control=async action=>{
+      if(hfPending.has(t.id)) return;
+      if((!mine||action==='cancel')&&!confirm((mine?'':'这是其他浏览器的任务。')+(action==='cancel'?'确认取消并删除此任务的临时文件？':'确认'+toggle.textContent+'该任务？')+'\n'+t.file)) return;
+      hfPending.add(t.id);toggle.disabled=cancel.disabled=true;
+      try{await hfRequest({id:t.id,action});}
+      catch(e){msg(e.message,false);}
+      finally{hfPending.delete(t.id);updateDownload().catch(()=>{});}
+    };
+    toggle.onclick=()=>control(retry?'resume':'pause');cancel.onclick=()=>control('cancel');
+  });
+  for(const n of nodes.values()) n.remove();
 }
-let hfPoll=0;
-let downloadState = {};
 async function updateDownload(){
   const seq=++hfPoll;
-  const state = await getJSON('/api/model-download');
+  const state=await getJSON('/api/model-download');
   if(seq!==hfPoll) return;
   renderHfTask(state);
-  const finished = !state.running && downloadState.running;
-  downloadState = state;
-  if(finished){
-    CATALOG = (await getJSON('/api/models')).models;
-    msg(state.error?'下载失败：'+state.error:state.id?'下载及校验完成':'下载已取消，临时文件已清理',!state.error);
+  const finished=!state.running && downloadState.running && !downloadState.online && !!downloadState.id;
+  downloadState=state;
+  if(finished || (state.revision!==hfRevision && (hfRevision!==undefined||state.revision))){
+    CATALOG=(await getJSON('/api/models')).models;
+    if(seq!==hfPoll) return;
+    if(finished||hfRevision!==undefined) msg(state.error&&finished?'下载失败：'+state.error:'下载及校验完成，模型列表已更新',!(finished&&state.error));
     if(LAST) renderModels(LAST,true);
   }
+  hfRevision=state.revision;
   for(const button of document.querySelectorAll('[data-download]')){
     const active = state.running && state.id===button.dataset.download;
     button.disabled = !!state.running || !!benchState.running;
