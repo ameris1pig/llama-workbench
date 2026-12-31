@@ -65,14 +65,41 @@ let contextResults = {};
 const boltIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg>';
 $('bench-all').innerHTML = boltIcon;
 let benchState = {};
+function hfSize(n){return n<1024**3?(n/1024**2).toFixed(1)+' MiB':(n/1024**3).toFixed(2)+' GiB';}
+async function hfRequest(body){
+  const result=await post('/api/model-download',body);
+  if(!result.ok) throw new Error(result.error||'操作失败');
+  return result;
+}
+function renderHfTask(s){
+  const bar=$('hf-task');
+  if(!bar) return;
+  bar.hidden=!(s.online && s.running);
+  if(bar.hidden) return;
+  $('hf-name').textContent=s.file.split('/').pop().replace(/-00001-of-\d{5}/,'');
+  $('hf-progress').value=s.percent;
+  $('hf-percent').textContent=(s.paused?'已暂停':s.phase)+' · '+s.percent+'% · '+hfSize(s.received)+' / '+hfSize(s.total);
+  $('hf-toggle').textContent=s.paused?'继续':'暂停';
+  for(const b of bar.querySelectorAll('button')) b.disabled=!!(s.finishing||s.cancelling);
+  const control=async action=>{
+    try{await hfRequest({id:s.id,action});await updateDownload();}
+    catch(e){msg(e.message,false);}
+  };
+  $('hf-toggle').onclick=()=>control(s.paused?'resume':'pause');
+  $('hf-cancel').onclick=()=>control('cancel');
+}
+let hfPoll=0;
 let downloadState = {};
 async function updateDownload(){
+  const seq=++hfPoll;
   const state = await getJSON('/api/model-download');
+  if(seq!==hfPoll) return;
+  renderHfTask(state);
   const finished = !state.running && downloadState.running;
   downloadState = state;
   if(finished){
     CATALOG = (await getJSON('/api/models')).models;
-    msg(state.error?'下载失败：'+state.error:'下载及校验完成',!state.error);
+    msg(state.error?'下载失败：'+state.error:state.id?'下载及校验完成':'下载已取消，临时文件已清理',!state.error);
     if(LAST) renderModels(LAST,true);
   }
   for(const button of document.querySelectorAll('[data-download]')){
