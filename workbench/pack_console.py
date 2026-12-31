@@ -6,6 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 from update_guard import PUBLIC_FILES
+from source_bundle import write_member
 
 
 def files():
@@ -28,7 +29,7 @@ def pack(target: Path):
                          "覆盖后重新双击 启动控制台.bat（若 8090 已在跑，先关掉 llama-workbench-backend）。\n")
         for path in files():
             if path.parent == HERE:
-                archive.write(path, "workbench/" + path.name)
+                write_member(archive, path, "workbench/" + path.name)
             else:
                 archive.write(path, path.name)
     with zipfile.ZipFile(target) as archive:

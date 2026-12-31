@@ -137,11 +137,15 @@ def pair_mmproj(rel, files):
     folder = Path(rel).parent
     identity = _model_tokens(rel)
     exact, generic, models = [], [], []
+    candidates = 0
     for name in files:
         p = Path(name)
         if p.parent != folder:
             continue
         if re.search(r'(?:^|[-_. ])(?:mmproj|projector)(?:[-_. ]|$)', p.name, re.I):
+            candidates += 1
+            if SPLIT.fullmatch(p.name):
+                continue
             tokens = _model_tokens(name)
             if not tokens:
                 generic.append(name)
@@ -151,7 +155,7 @@ def pair_mmproj(rel, files):
             models.append(name)
     if exact:
         return exact[0] if len(exact) == 1 else None
-    if models == [rel] and len(generic) == 1:
+    if models == [rel] and candidates == 1 and generic:
         return generic[0]
     return None
 
@@ -216,12 +220,23 @@ def scan(root, profiles, reserved=()):
             overlay = known[name]
             for field in ('id','alias','name','port','extra','engines','draft','draft_min','draft_max',
                           'draft_default','ple','dspine','magnitude_id','pin_gpu','embedding',
-                          'weight_bytes','ctx_safe'):
+                          'role','weight_bytes','ctx_safe','ctx','max_ctx','ctx_selectable'):
                 if overlay.get(field) not in (None, '', []):
                     c[field] = overlay[field]
-            if overlay.get('mmproj') and overlay['mmproj'] in files:
-                c['mmproj'] = overlay['mmproj']
-                c['vision'] = True
+            # Fill only missing bounds from the header for partial profiles.
+            if not overlay.get('ctx'):
+                c['ctx'] = min(c['ctx'], c['max_ctx'])
+            c['max_ctx'] = max(c['ctx'], c['max_ctx'])
+            if overlay.get('ctx_selectable') is None:
+                c['ctx_selectable'] = c['max_ctx'] > c['ctx']
+            # None explicitly opts out. Never substitute another projector for a
+            # missing file: associations also affect removal ownership.
+            if 'mmproj' in overlay:
+                chosen = overlay['mmproj']
+                c['mmproj'] = chosen if chosen in files else None
+            native = c['engines'] == ['magnitude']
+            c['vision'] = bool(overlay.get('vision', bool(c['mmproj'])) and
+                               (c['mmproj'] or native))
         c['_parts'] = chunks
         c['_bytes'] = sum(files[f] for f in chunks)
         result.append(c)

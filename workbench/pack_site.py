@@ -3,6 +3,7 @@ import zipfile
 from pathlib import Path
 
 import server
+from source_bundle import write_member
 
 
 def put_site(archive):
@@ -10,7 +11,7 @@ def put_site(archive):
              "build-dspine.cmd", "index.html", "lan_tls.py", "LanClient.cs", "make_client.py",
              "engine_storage.py", "engine_versions.py", "model_library.py", "model_download.py", "performance.py", "server.py", "start-workbench.bat", "strata-template.json"]
     for name in files:
-        archive.write(server.HERE / name, "workbench/" + name)
+        write_member(archive, server.HERE / name, "workbench/" + name)
     for name in ("info.md", "启动控制台.bat", "生成局域网入口.cmd"):
         archive.write(server.ROOT / name, name)
     for runtime, target in [(server.RUNTIME, server.RUNTIME.name), (server.DSPINE_EXE.parent, "dspine-runtime")]:

@@ -283,187 +283,6 @@ MAG_READY_TAGS = ("loaded", "ready", "active")
 MAG_LOADING_TAGS = ("loading", "starting", "resuming", "preparing")
 MAG_INACTIVE_TAGS = ("unloaded", "stopped", "failed", "error")
 
-# 每项：id / name / alias / port / file / mmproj / ctx / max_ctx /
-#       vision / tg / role / extra / ctx_selectable / weight_bytes
-#       （可选）pin_gpu 固定显卡（忽略界面选择）/ ctx_safe 本机推荐上下文上限
-# extra 中不写 -c，由启动参数按控制台所选上下文统一追加。
-CATALOG = [
-    {
-        "id": "qwen4-35b-a3b",
-        "name": "Qwen4-35B-A3B (Ultra IQ1_M)",
-        "alias": "qwen4-35b-a3b",
-        "port": 8080,
-        "file": "unsloth__Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
-        "mmproj": "unsloth__Qwen4-35B-A3B-GGUF/mmproj-F16.gguf",
-        "ctx": 262144,
-        "max_ctx": 1048576,
-        "vision": True,
-        "tg": None,
-        "role": "170 ts 草稿·摘要（1-bit，质量有限，不建议编程主力）",
-        "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
-                  "-ctk", "q8_0", "-ctv", "q8_0",
-                  "--temp", "0.7", "--top-p", "0.8", "--top-k", "20",
-                  "--repeat-penalty", "1.05"],
-        "ctx_selectable": True,
-        "weight_bytes": 22346033948,
-        "ctx_safe": 262144,
-        "engines": ["llamacpp", "strata", "magnitude"],
-        "magnitude_id": "local:qwen4-35b-a3b-iq1_m:18857d309e2d",
-    },
-    {
-        "id": "qwen4-35b-a3b-iq4xs",
-        "name": "Qwen4-35B-A3B (UD-IQ4_XS)",
-        "alias": "qwen4-35b-a3b-iq4xs",
-        "port": 8081,
-        "file": "unsloth__Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
-        "mmproj": "unsloth__Qwen4-35B-A3B-GGUF/mmproj-F16.gguf",
-        "ctx": 262144,
-        "max_ctx": 1048576,
-        "vision": True,
-        "tg": None,
-        "role": "120 ts 质量优先（29.8G，建议走 Magnitude 分层）",
-        "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
-                  "-ctk", "q8_0", "-ctv", "q8_0",
-                  "--temp", "0.7", "--top-p", "0.8", "--top-k", "20",
-                  "--repeat-penalty", "1.05"],
-        "ctx_selectable": True,
-        "weight_bytes": 32036540704,
-        "ctx_safe": 262144,
-        "engines": ["llamacpp", "magnitude"],
-        "magnitude_id": "local:qwen4-35b-a3b-iq4_xs:177c4638b254",
-    },
-    {
-        "id": "qwen4-35b-a3b-mag-iq3",
-        "name": "Qwen4-35B-A3B (GSQ-RCO IQ3_XXS)",
-        "alias": "qwen4-35b-a3b-iq3",
-        "port": 0,
-        "file": "ISTA-DASLab__Qwen4-35B-A3B-GSQ-RCO-GGUF/" + MAG_IQL_FILE.name,
-        "mmproj": None,
-        "ctx": 1048576,
-        "max_ctx": 1048576,
-        "vision": True,
-        "tg": None,
-        "role": "265 ts 旗舰推理 · Magnitude 专用",
-        "extra": [],
-        "ctx_selectable": False,
-        "weight_bytes": 38991587968,
-        "ctx_safe": 262144,
-        "engines": ["magnitude"],
-        "magnitude_id": "hf:ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
-    },
-    {
-        "id": "muse-glimmer-15-30b",
-        "name": "Muse Glimmer 1.5 30B (UD-Q4_K_XL)",
-        "alias": "muse-glimmer-1.5-30b",
-        "port": 8086,
-        "file": "unsloth__Muse-Glimmer-1.5-30B-GGUF/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
-        "draft": "unsloth__Muse-Glimmer-1.5-30B-GGUF/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
-        "draft_min": 2,
-        "draft_max": 16,
-        "draft_default": 6,
-        "mmproj": "unsloth__Muse-Glimmer-1.5-30B-GGUF/mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
-        "ctx": 262144,
-        "max_ctx": 262144,
-        "vision": True,
-        "tg": None,
-        "role": "100 ts 稠密多模态 Agent · 编程主力之一",
-        "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
-                  "-ctk", "q8_0", "-ctv", "q8_0",
-                  "--no-mmproj-offload",
-                  "--temp", "1.0", "--top-p", "0.95", "--top-k", "64"],
-        "ctx_selectable": True,
-        "weight_bytes": 15686273120,
-        "ctx_safe": 262144,
-        "engines": ["llamacpp"],
-    },
-    {
-        "id": "qwen4-35b-a3b-uncensored",
-        "name": "Qwen4-35B-A3B Uncensored (Q4X-r4)",
-        "alias": "qwen4-35b-a3b-uncensored",
-        "port": 8082,
-        "file": "matheusbgodoi__Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Q4X-r4-uncensored.gguf",
-        "ple": "matheusbgodoi__Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-engram-Q8_0.gguf",
-        "mmproj": "matheusbgodoi__Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-mmproj-F16.gguf",
-        "ctx": 262144,
-        "max_ctx": 262144,
-        "vision": True,
-        "tg": None,
-        "role": "120 ts 未审查 · 262K 上下文、视觉（单卡）",
-        "extra": ["-ngl", "999", "-fit", "off", "-fa", "on", "--jinja", "-np", "1",
-                  "-ctk", "q8_0", "-ctv", "q8_0", "-b", "2048", "-ub", "256",
-                  "--spec-type", "draft-mtp,ngram-mod", "--spec-draft-n-max", "1",
-                  "--spec-draft-n-ubatch", "64", "-t", "8", "--cache-ram", "4096",
-                  "--no-mmproj-offload",
-                  "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0"],
-        "ctx_selectable": False,
-        "weight_bytes": 19173163328,
-        "ctx_safe": 262144,
-        "engines": ["llamacpp"],
-    },
-    {
-        "id": "qwen38-27b",
-        "name": "Qwen3.8-27B (UD-Q5_K_XL)",
-        "alias": "qwen3.8-27b",
-        "port": 8083,
-        "file": "unsloth__Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q5_K_XL.gguf",
-        "mmproj": "unsloth__Qwen3.8-27B-GGUF/mmproj-F16.gguf",
-        "ctx": 262144,
-        "max_ctx": 262144,
-        "vision": True,
-        "tg": None,
-        "role": "30 ts 稠密 · 质量优先（慢，适合审阅/长文）",
-        "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
-                  "-ctk", "q8_0", "-ctv", "q8_0",
-                  "--temp", "1.0", "--top-p", "0.95", "--top-k", "20",
-                  "--min-p", "0.0", "--repeat-penalty", "1.0"],
-        "ctx_selectable": True,
-        "weight_bytes": 20976962464,
-        "ctx_safe": 262144,
-        "engines": ["llamacpp"],
-    },
-    {
-        "id": "qwen38-27b-uncensored",
-        "name": "Qwen3.8-27B Uncensored (Q4_K_M)",
-        "alias": "qwen3.8-27b-uncensored",
-        "port": 8087,
-        "file": "JonathanColetti__Qwen3.8-27B-Uncensored-GGUF/Qwen3.8-27B-Uncensored-Q4_K_M.gguf",
-        "mmproj": "JonathanColetti__Qwen3.8-27B-Uncensored-GGUF/mmproj-Qwen3.8-27B-Uncensored-F16.gguf",
-        "ctx": 65536,
-        "max_ctx": 262144,
-        "vision": True,
-        "tg": None,
-        "role": "80 ts 未审查 · 编程/长文主力（单卡）",
-        "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
-                  "-ctk", "q4_0", "-ctv", "q4_0",
-                  "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
-                  "--no-mmproj-offload",
-                  "--temp", "1.0", "--top-p", "0.95", "--top-k", "20",
-                  "--min-p", "0.0", "--repeat-penalty", "1.0"],
-        "ctx_selectable": True,
-        "weight_bytes": 16810714528,
-        "ctx_safe": 262144,
-        "engines": ["llamacpp"],
-    },
-    {
-        "id": "qwen35-9b", "name": "Qwen3.5-9B (Q5_K_M)", "alias": "qwen3.5-9b",
-        "port": 8084, "file": "unsloth__Qwen3.5-9B-GGUF/Qwen3.5-9B-Q5_K_M.gguf",
-        "mmproj": "unsloth__Qwen3.5-9B-GGUF/mmproj-F16.gguf",
-        "ctx": 32768, "max_ctx": 262144, "ctx_selectable": True,
-        "vision": False, "tg": None, "role": "轻量多模态助手",
-        "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1", "-ctk", "q8_0", "-ctv", "q8_0"],
-        "weight_bytes": 6577841376, "engines": ["llamacpp"],
-    },
-    {
-        "id": "qwen3-embedding-4b", "name": "Qwen3-Embedding-4B (Q4_K_M)",
-        "alias": "qwen3-embedding-4b", "port": 8088,
-        "file": "Qwen__Qwen3-Embedding-4B-GGUF/Qwen3-Embedding-4B-Q4_K_M.gguf",
-        "mmproj": None, "ctx": 8192, "max_ctx": 32768, "ctx_selectable": True,
-        "embedding": True, "vision": False, "tg": None, "role": "向量检索 · /v1/embeddings",
-        "extra": ["-ngl", "999", "-np", "1", "--embedding", "--pooling", "last", "-b", "2048", "-ub", "2048"],
-        "weight_bytes": 2496703776, "engines": ["llamacpp"],
-    },
-]
-
 DSPINE_REPO = "https://github.com/Ajay9o9/llama.cpp.git"
 DSPINE_STATE = ROOT / "dspine-runtime" / "active.json"
 DSPINE_LATEST = ""
@@ -490,32 +309,9 @@ DSPINE_EXE, DSPINE_PREVIOUS = _dspine_paths()
 DSPINE_DRAFT = "aj9o9__Qwen3.8-27B-DSpine-b16-GGUF/Qwen3.8-27B-DSpine-b16-Q4_K_M.gguf"
 
 
-def dspine_profile(quant, port, ctx, n):
-    base = next(c for c in CATALOG if c["id"] == "qwen38-27b")
-    mid = "qwen38-27b-dspine-" + quant[:2].lower()
-    return dict(base, id=mid, alias=mid, port=port, dspine=True,
-                name=f"Qwen3.8-27B (UD-{quant} · DSpine)",
-                file=base["file"].replace("Q5_K_XL", quant), weight_bytes=None,
-                ctx=ctx, max_ctx=65536, ctx_safe=ctx, vision=False, mmproj=None,
-                draft=DSPINE_DRAFT, draft_min=1, draft_max=15, draft_default=n,
-                role="DSpine · 仅文本", extra=base["extra"] + [
-                    "--spec-type", "draft-dflash", "--spec-draft-ngl", "999",
-                    "--spec-draft-type-k", "q8_0", "--spec-draft-type-v", "q8_0"])
+from builtin_models import builtin_catalog, MUSE_RELEASE
 
-
-CATALOG.append(dspine_profile("Q4_K_M", 8092, 8192, 12))
-MUSE_RELEASE = "Muse-Glimmer-1.5-30B-Uncensored-HauhauCS-Aggressive"
-CATALOG.append({
-    "id": "muse-glimmer-15-30b-uncensored", "name": "Muse Glimmer 1.5 30B Uncensored (HauhauCS Q4_K_P)",
-    "alias": "muse-glimmer-1.5-uncensored", "port": 8085,
-    "file": f"HauhauCS__{MUSE_RELEASE}/{MUSE_RELEASE}-Q4_K_P.gguf",
-    "mmproj": f"HauhauCS__{MUSE_RELEASE}/mmproj-{MUSE_RELEASE}-f16.gguf",
-    "ctx": 8192, "max_ctx": 262144, "ctx_selectable": True,
-    "vision": True, "tg": None, "role": "HauhauCS Aggressive · 多模态",
-    "extra": ["-ngl", "999", "-fa", "on", "--jinja", "-np", "1",
-              "--no-mmproj-offload"],
-    "weight_bytes": 18441129344, "engines": ["llamacpp"],
-})
+CATALOG = builtin_catalog(MAG_IQL_FILE, DSPINE_DRAFT)
 
 # ---- 用户自定义模型目录（models_extra.json 覆盖层）----
 # 内置 CATALOG 之上叠加用户在控制台「编辑模型列表」中新增/删除的条目；
@@ -554,7 +350,47 @@ def _save_models_extra(d):
 
 
 def _profiles():
-    return BASE_CATALOG + [c for c in _load_models_extra().get('add', []) if isinstance(c, dict)]
+    profiles = list(BASE_CATALOG)
+    additions = _load_models_extra().get('add', [])
+    if not isinstance(additions, list):
+        print('models_extra.json: add 应为数组，已忽略')
+        return profiles
+    for index, entry in enumerate(additions):
+        try:
+            if not isinstance(entry, dict) or not _valid_rel_gguf(entry.get('file')):
+                raise ValueError('权重路径无效')
+            row = dict(entry)
+            for field in ('file', 'mmproj', 'draft', 'ple'):
+                if row.get(field) is not None:
+                    if not _valid_rel_gguf(row[field]):
+                        raise ValueError(field + ' 路径无效')
+                    row[field] = row[field].strip().replace(chr(92), '/')
+            port = _int_field(row.get('port'))
+            if port is None or not 1024 <= port <= 65535 or port in (WORKBENCH_PORT, MAG_PORT):
+                raise ValueError('端口无效')
+            row['port'] = port
+            for field in ('ctx', 'max_ctx', 'ctx_safe', 'weight_bytes'):
+                if row.get(field) is not None:
+                    number = _int_field(row[field])
+                    if number is None or number <= 0:
+                        raise ValueError(field + ' 数值无效')
+                    row[field] = number
+            if row.get('ctx') and row.get('max_ctx') and row['ctx'] > row['max_ctx']:
+                raise ValueError('默认上下文超过上限')
+            for field in ('id','name','alias','role'):
+                if row.get(field) is not None and not isinstance(row[field], str):
+                    raise ValueError(field + ' 应为字符串')
+            for field in ('vision','ctx_selectable'):
+                if row.get(field) is not None and not isinstance(row[field], bool):
+                    raise ValueError(field + ' 应为布尔值')
+            for field in ('engines','extra'):
+                value = row.get(field, [])
+                if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+                    raise ValueError(field + ' 应为字符串列表')
+            profiles.append(row)
+        except (ValueError, OverflowError) as exc:
+            print(f'models_extra.json: 忽略 add[{index}]：{exc}')
+    return profiles
 
 
 def _refresh_catalog():
@@ -612,7 +448,7 @@ def _int_field(v):
         return None
     try:
         return int(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -715,8 +551,8 @@ LOCK = threading.Lock()
 GPU_MODES = {"both": None, "cuda0": "CUDA0", "cuda1": "CUDA1"}
 RUNTIME_INFO = {}  # pid -> {"gpu_mode": str, "id": str}  (instances started by this workbench)
 
-_FW = {"ts": 0.0, "v": False}
-_FW9 = {"ts": 0.0, "v": False}
+from host_probe import _get_procs_uncached, _psutil_procs, get_procs, get_gpus, get_gpu_procs, get_ram, parse_cmd, is_strata_cmd, parse_strata_cmd, _active_profile_cn, firewall_state, workbench_fw_ok, _sys_overview
+
 _VER = {"ts": 0.0, "v": ""}
 
 # Windows/WDDM 下 nvidia-smi --query-compute-apps=used_memory 恒返回 0，
@@ -755,317 +591,6 @@ def _save_base():
 
 
 _load_base()
-
-PS_PROCS = r"""
-$p = @();
-$p += @(Get-CimInstance Win32_Process -Filter "Name='llama-server.exe'" | ForEach-Object {
-  [pscustomobject]@{
-    pid     = [int]$_.ProcessId
-    ppid    = [int]$_.ParentProcessId
-    cmd     = [string]$_.CommandLine
-    rss     = [long]$_.WorkingSetSize
-    started = $(if ($_.CreationDate) { $_.CreationDate.ToString('yyyy-MM-dd HH:mm:ss') } else { '' })
-  }
-});
-$p += @(Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object {
-  $_.CommandLine -like '*strata.py*serve*--profile*'
-} | ForEach-Object {
-  [pscustomobject]@{
-    pid     = [int]$_.ProcessId
-    ppid    = [int]$_.ParentProcessId
-    cmd     = [string]$_.CommandLine
-    rss     = [long]$_.WorkingSetSize
-    started = $(if ($_.CreationDate) { $_.CreationDate.ToString('yyyy-MM-dd HH:mm:ss') } else { '' })
-  }
-});
-ConvertTo-Json -InputObject $p -Compress -Depth 3
-"""
-
-
-def ps_json(script, timeout=10):
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
-            creationflags=NO_WINDOW,
-        )
-        return r.stdout.strip()
-    except Exception:
-        return ""
-
-
-def _psutil_procs():
-    """用 psutil 枚举目标进程（不创建子进程，沙箱/受限环境下也可靠）。"""
-    try:
-        import psutil
-    except Exception:
-        return None
-    out = []
-    for p in psutil.process_iter(["pid", "ppid", "name", "cmdline", "memory_info", "create_time"]):
-        try:
-            info = p.info
-            nm = (info.get("name") or "").lower()
-            cmd = " ".join(info.get("cmdline") or [])
-            is_llama = nm == "llama-server.exe"
-            is_strata = nm in ("python.exe", "pythonw.exe") and bool(STRATA_PAT.search(cmd))
-            if not (is_llama or is_strata):
-                continue
-            mi = info.get("memory_info")
-            out.append({
-                "pid": info["pid"], "ppid": info.get("ppid"), "cmd": cmd,
-                "rss": int(mi.rss) if mi else 0,
-                "started": datetime.fromtimestamp(info.get("create_time") or 0).strftime("%Y-%m-%d %H:%M:%S"),
-            })
-        except Exception:
-            continue
-    return out
-
-
-def _strata_root(pid, by_pid, strata):
-    """沿父进程链找出最外层的 strata python（没有 strata 祖先的那个）。"""
-    cur, seen, root = pid, set(), pid
-    for _ in range(8):
-        if cur in seen:
-            break
-        seen.add(cur)
-        pp = (by_pid.get(cur) or {}).get("ppid")
-        if pp in strata:
-            root, cur = pp, pp
-        else:
-            break
-    return root
-
-
-def _dedup_strata(procs):
-    """Strata 启动链会同时出现外层 terminal python 与内层 control python，
-    两者命令行都含 `strata.py serve --profile`，会被误判成两个实例。
-    沿父子链只保留最外层（taskkill /T 从根可连带清理整条链），
-    并把内层内存占用合并到根上，避免显示的内存骤降。"""
-    by_pid = {p["pid"]: p for p in procs if p.get("pid")}
-    strata = {pid for pid, p in by_pid.items() if is_strata_cmd(p.get("cmd"))}
-    if len(strata) < 2:
-        return procs
-    roots = {}
-    for pid in strata:
-        roots.setdefault(_strata_root(pid, by_pid, strata), 0)
-    drop = set()
-    for pid in strata:
-        root = _strata_root(pid, by_pid, strata)
-        if root != pid:
-            drop.add(pid)
-            roots[root] += (by_pid[pid].get("rss") or 0)
-    out = []
-    for p in procs:
-        pid = p.get("pid")
-        if pid in drop:
-            continue
-        if pid in roots and roots[pid]:
-            p = dict(p, rss=(p.get("rss") or 0) + roots[pid])
-        out.append(p)
-    return out
-
-
-_PROBE_TTL_CACHE = {}   # name -> (ts, value)；PowerShell / nvidia-smi 每次轮询都跑一遍太重，3 秒内复用
-def _ttl_cache(name, ttl, fn):
-    hit = _PROBE_TTL_CACHE.get(name)
-    if hit and time.time() - hit[0] < ttl:
-        return hit[1]
-    v = fn()
-    _PROBE_TTL_CACHE[name] = (time.time(), v)
-    return v
-
-
-def get_procs():
-    return _ttl_cache('procs', 3.0, _get_procs_uncached)
-
-
-def _get_procs_uncached():
-    ps = _psutil_procs()
-    if ps is not None:
-        return _dedup_strata(ps)
-    raw = ps_json(PS_PROCS)
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-        if isinstance(data, dict):
-            data = [data]
-        return _dedup_strata([x for x in data if isinstance(x, dict) and x.get("pid")])
-    except Exception:
-        return []
-
-
-def smi(query, timeout=6):
-    try:
-        r = subprocess.run(
-            ["nvidia-smi", "--query-%s=%s" % ("compute-apps" if query.startswith("pid") else "gpu", query),
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
-            creationflags=NO_WINDOW,
-        )
-        return [ln.strip() for ln in r.stdout.strip().splitlines() if ln.strip()]
-    except Exception:
-        return []
-
-
-def as_num(v):
-    try:
-        return float(str(v).strip())
-    except Exception:
-        return 0.0
-
-
-def _nvml_gpus():
-    """nvidia-smi 不可用时的备选：直接调 nvml.dll（不创建子进程）。"""
-    out = []
-    try:
-        import ctypes
-
-        class Mem(ctypes.Structure):
-            _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong),
-                        ("used", ctypes.c_ulonglong)]
-
-        class Util(ctypes.Structure):
-            _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
-
-        dll = ctypes.WinDLL("nvml.dll")
-        if dll.nvmlInit_v2() != 0:
-            return []
-        n = ctypes.c_uint(0)
-        if dll.nvmlDeviceGetCount_v2(ctypes.byref(n)) != 0:
-            return []
-        for i in range(n.value):
-            h = ctypes.c_void_p()
-            if dll.nvmlDeviceGetHandleByIndex_v2(ctypes.c_uint(i), ctypes.byref(h)) != 0:
-                continue
-            nb = ctypes.create_string_buffer(96)
-            if dll.nvmlDeviceGetName(h, nb, ctypes.c_uint(96)) != 0:
-                continue
-            name = nb.value.decode("utf-8", "replace")
-            ub = ctypes.create_string_buffer(96)
-            uuid = ub.value.decode("utf-8", "replace")
-            if dll.nvmlDeviceGetUUID(h, ub, ctypes.c_uint(96)) == 0:
-                uuid = ub.value.decode("utf-8", "replace")
-            m = Mem()
-            mem_used = mem_total = 0.0
-            if dll.nvmlDeviceGetMemoryInfo(h, ctypes.byref(m)) == 0:
-                mem_used, mem_total = m.used / 1048576.0, m.total / 1048576.0
-            u = Util()
-            util = 0.0
-            if dll.nvmlDeviceGetUtilizationRates(h, ctypes.byref(u)) == 0:
-                util = float(u.gpu)
-            t = ctypes.c_uint(0)
-            temp = 0.0
-            if dll.nvmlDeviceGetTemperature(h, ctypes.c_uint(0), ctypes.byref(t)) == 0:
-                temp = float(t.value)
-            out.append({"index": i, "uuid": uuid, "name": name, "mem_used": mem_used,
-                        "mem_total": mem_total, "util": util, "temp": temp})
-    except Exception:
-        return []
-    return out
-
-
-def get_gpus():
-    return _ttl_cache('gpus', 3.0, _get_gpus_uncached)
-
-
-def _get_gpus_uncached():
-    out = []
-    for ln in smi("index,uuid,name,memory.used,memory.total,utilization.gpu,temperature.gpu"):
-        p = [x.strip() for x in ln.split(",")]
-        if len(p) < 7:
-            continue
-        out.append({
-            "index": int(as_num(p[0])), "uuid": p[1], "name": p[2],
-            "mem_used": as_num(p[3]), "mem_total": as_num(p[4]),
-            "util": as_num(p[5]), "temp": as_num(p[6]),
-        })
-    return out or _nvml_gpus()
-
-
-def get_gpu_procs():
-    return _ttl_cache('gpu_procs', 3.0, _get_gpu_procs_uncached)
-
-
-def _get_gpu_procs_uncached():
-    out = []
-    for ln in smi("pid,process_name,gpu_uuid,used_memory"):
-        p = [x.strip() for x in ln.split(",")]
-        if len(p) < 4:
-            continue
-        used = p[3]
-        out.append({"pid": int(as_num(p[0])), "name": p[1], "uuid": p[2],
-                    "mem_mib": 0 if used in ("[N/A]", "N/A", "") else as_num(used)})
-    return out
-
-
-class MEMORYSTATUSEX(ctypes.Structure):
-    _fields_ = [
-        ("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-    ]
-
-
-def get_ram():
-    m = MEMORYSTATUSEX()
-    m.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return {"total": m.ullTotalPhys, "used": m.ullTotalPhys - m.ullAvailPhys,
-            "free": m.ullAvailPhys, "pct": m.dwMemoryLoad}
-
-
-def parse_cmd(cmd):
-    cmd = cmd or ""
-
-    def grab(pat, default=""):
-        m = re.search(pat, cmd)
-        return m.group(1) if m else default
-
-    return {
-        "port": int(as_num(grab(r"--port\s+(\d+)", "0"))),
-        "alias": grab(r"--alias\s+(\S+)"),
-        "model_file": grab(r"-m\s+\"?([^\"\s]+\.gguf)\"?"),
-        "ctx": int(as_num(grab(r"-c\s+(\d+)", "0"))),
-    }
-
-
-STRATA_PAT = re.compile(r"strata\.py\b.*\bserve\b.*--profile\s+\"?([^\"]+\.json)\"?", re.I)
-
-
-def is_strata_cmd(cmd):
-    return bool(STRATA_PAT.search(cmd or ""))
-
-
-def parse_strata_cmd(cmd):
-    """从 strata serve 命令行读 profile，还原出与 llama-server 相同的字段。"""
-    m = STRATA_PAT.search(cmd or "")
-    d = {}
-    if m:
-        prof = Path(m.group(1))
-        if prof.exists():
-            try:
-                d = json.loads(prof.read_text(encoding="utf-8"))
-            except Exception:
-                d = {}
-    args = d.get("args") or []
-    ctx = 0
-    if "--max-context" in args:
-        try:
-            ctx = int(args[args.index("--max-context") + 1])
-        except Exception:
-            ctx = 0
-    return {
-        "port": int(as_num(d.get("port") or 0)),
-        "alias": str(d.get("model_name") or "qwen4-35b-a3b-ultra"),
-        "model_file": "(Strata Ultra)",
-        "ctx": ctx,
-        "vision": "--vision" in args,
-        "engine": "strata",
-    }
-
 
 def _find_strata_vision_exe():
     """定位 Strata 视觉组件（版本目录随引擎升级变化）。"""
@@ -1355,9 +880,8 @@ def probe(port):
 # 实时生成速度：读 llama-server 的 Prometheus 累计计数器，按轮询差值算 tok/s
 # 需实例带 --metrics 启动；指标名见 tools/server/README.md
 # ---------------------------------------------------------------------------
-_METRIC_SAMPLES = {}   # pid -> [(ts, tokens, gen_seconds, prompt_tokens, prompt_seconds)]
-_GEN_LAST = {}         # pid -> 最近一次观察到 token 计数增长的时间（指示灯用）
-_SLOT_SAMPLES = {}    # pid -> [(ts, decoded)]；部分版本 /metrics 计数器仅在请求结束时才累加，用 /slots 差值兜底
+from inference_metrics import _METRIC_SAMPLES, _GEN_LAST, _SLOT_SAMPLES, metrics_state, dspine_stats, strata_metrics, mag_metrics, _mag_db_ro
+
 PENDING = {}           # pid -> {id, name, engine, port, mid, started_at, ready_seen, log}
 _RESTART_LOCK = threading.Lock()  # held for process lifetime once a restart is scheduled
 _HTTPD = None
@@ -1440,464 +964,6 @@ def _start_restart_worker():
     except Exception as e:
         return {"ok": False, "error": "重启失败: %s" % e}
 LAST_FAIL = {}         # mid -> {id, name, engine, port, ts, reason, detail, log}  最近一次启动失败
-GEN_LATCH_S = 3.0      # 生成指示的保持时间，平滑 2 秒轮询造成的断续
-
-
-def read_metrics(port):
-    """返回 /metrics 的指标字典；端点未启用时返回 None。"""
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/metrics" % port, timeout=1.0) as r:
-            if r.status != 200:
-                return None
-            txt = r.read().decode("utf-8", "replace")
-    except Exception:
-        return None
-    out = {}
-    for ln in txt.splitlines():
-        ln = ln.strip()
-        if not ln or ln.startswith("#"):
-            continue
-        parts = ln.split()
-        if len(parts) < 2:
-            continue
-        name = parts[0].split("{", 1)[0]
-        if ":" in name:
-            name = name.rsplit(":", 1)[1]
-        try:
-            out[name] = float(parts[-1])
-        except ValueError:
-            pass
-    return out
-
-
-def read_slots_info(port):
-    """读 /slots：返回 {busy, decoded, ctx_used, ctx_total}；失败返回 None。
-    兼容新版 next_token[0].n_decoded 与旧版 n_decoded / n_past。"""
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/slots" % port, timeout=1.0) as r:
-            if r.status != 200:
-                return None
-            data = json.loads(r.read().decode("utf-8", "replace"))
-    except Exception:
-        return None
-    if isinstance(data, dict):
-        data = data.get("slots") or []
-    if not isinstance(data, list):
-        return None
-    busy = False
-    decoded, ctx_used, ctx_total = 0, None, 0
-    for sl in data:
-        if not isinstance(sl, dict):
-            continue
-        if sl.get("is_processing"):
-            busy = True
-        v = None
-        nt = sl.get("next_token")
-        if isinstance(nt, list) and nt and isinstance(nt[0], dict):
-            v = nt[0].get("n_decoded")
-        if not isinstance(v, (int, float)):
-            for k in ("n_decoded", "n_past"):
-                if isinstance(sl.get(k), (int, float)):
-                    v = sl.get(k)
-                    break
-        if isinstance(v, (int, float)):
-            decoded += int(v)
-        up = sl.get("n_prompt_tokens")
-        if not isinstance(up, (int, float)):
-            up = sl.get("n_past")
-        nc = sl.get("n_ctx")
-        if isinstance(up, (int, float)) and isinstance(nc, (int, float)) and nc > 0:
-            up = int(min(max(up, 0), nc))
-            if ctx_used is None or up > ctx_used:
-                ctx_used = up
-            ctx_total = max(ctx_total, int(nc))
-    return {"busy": busy, "decoded": decoded,
-            "ctx_used": ctx_used, "ctx_total": ctx_total if ctx_total > 0 else None}
-
-
-def metrics_state(port, pid):
-    """由累计计数器的差值算「生成中」的真实解码速度，不受空闲时间稀释。"""
-    off = {"ok": False, "tok_s": None, "avg_tok_s": None, "prompt_tok_s": None,
-           "tokens_total": None, "busy": False, "state": "未启用", "window_s": 0,
-           "generating": False,
-           "hint": "当前实例未加 --metrics：用工作台「停止 → 启动」重启一次即可显示实时速度。"}
-    now = time.time()
-
-    def gen_active():
-        """latch：最近 GEN_LATCH_S 秒内观察到生成活动即视为亮灯。"""
-        return (now - _GEN_LAST.get(pid, 0.0)) < GEN_LATCH_S
-
-    m = read_metrics(port) if port else None
-    si = read_slots_info(port)
-    ctx_used = si.get("ctx_used") if si else None
-    ctx_total = si.get("ctx_total") if si else None
-    if not m:
-        _METRIC_SAMPLES.pop(pid, None)
-        return dict(off, generating=gen_active(), ctx_used=ctx_used, ctx_total=ctx_total)   # 偶发读取失败时别让灯熄灭
-    tok, sec = m.get("tokens_predicted_total"), m.get("tokens_predicted_seconds_total")
-    if tok is None or sec is None:
-        return dict(off, state="未知",
-                    hint="已启用 --metrics，但未找到 token 计数指标（运行时版本差异）。",
-                    generating=gen_active(), ctx_used=ctx_used, ctx_total=ctx_total)
-
-    hist = _METRIC_SAMPLES.setdefault(pid, [])
-    if hist and (tok < hist[-1][1] or sec < hist[-1][2]):
-        hist.clear()                      # 进程重启 / 计数器回退
-    prev_tok = hist[-1][1] if hist else None
-    prev_ts = hist[-1][0] if hist else None
-    hist.append((now, tok, sec, m.get("prompt_tokens_total"), m.get("prompt_seconds_total")))
-    while len(hist) > 8:
-        hist.pop(0)
-
-    busy = (m.get("requests_processing") or 0) > 0 or bool(si and si.get("busy"))
-    # 指示灯信号：tokens_predicted_total 可能请求结束后一次性累加（b9810）或流式递增
-    # （实测 +completion_tokens），并非流式递增，故以 requests_processing 为主判据；
-    # token 计数跳变作为补充，并用 latch 平滑 2 秒轮询与偶发 /metrics 读取失败。
-    token_grew = (prev_tok is not None and tok > prev_tok
-                  and (now - (prev_ts or now)) <= 8)
-    if busy or token_grew:
-        _GEN_LAST[pid] = now
-    generating = gen_active()
-
-    tok_s = None
-    window = 0
-    if len(hist) >= 2 and busy:
-        old = hist[max(0, len(hist) - 4)]   # 最近约 6 秒
-        window = now - old[0]
-        dtok, dsec = tok - old[1], sec - old[2]
-        if window >= 2 and dtok > 0 and dsec > 0.02:
-            tok_s = round(dtok / dsec, 1)
-    # 兜底：部分版本（如 b13689）tokens_predicted_total 只在请求结束时一次性累加，
-    # 生成过程中恒不变；此时改用 /slots 的已解码 token 数差值算实时速度。
-    if tok_s is None and busy and si and si.get("busy"):
-        sh = _SLOT_SAMPLES.setdefault(pid, [])
-        dec = si["decoded"]
-        if sh and dec < sh[-1][1]:
-            sh.clear()
-        sh.append((now, dec))
-        sh[:] = [x for x in sh if now - x[0] <= 20] or sh[-2:]
-        if len(sh) > 60:
-            del sh[:-60]
-        cand = [x for x in sh if now - x[0] >= 2.0]
-        if cand:
-            ts0, d0 = min(cand, key=lambda x: abs((now - x[0]) - 6.0))   # 优先 ~6 秒窗口
-            w = now - ts0
-            d = dec - d0
-            if w >= 2 and d > 0:
-                tok_s = round(d / w, 1)
-                window = round(w, 1)
-    elif not busy:
-        _SLOT_SAMPLES.pop(pid, None)
-    avg = m.get("predicted_tokens_seconds")
-    pps = m.get("prompt_tokens_seconds")
-    return {
-        "ok": True, "tok_s": tok_s,
-        "avg_tok_s": round(avg, 1) if avg else None,
-        "prompt_tok_s": round(pps, 1) if pps else None,
-        "tokens_total": int(tok), "generation_seconds_total": sec, "busy": busy,
-        "prompt_tokens_total": m.get("prompt_tokens_total"),
-        "ctx_used": ctx_used, "ctx_total": ctx_total,
-        "generating": generating,
-        "state": "生成中" if busy else "空闲",
-        "window_s": round(window, 1), "hint": "",
-    }
-
-
-
-
-def dspine_stats(mid, cmd, metrics):
-    """Latest completed request statistics from the DSpine server log."""
-    match = re.search(r"--spec-draft-n-max\s+(\d+)", cmd)
-    result = {"draft_length": int(match.group(1)) if match else None,
-              "acceptance": None, "mean_length": None, "accepted": None, "generated": None,
-              "reference_tps": None, "speedup": None}
-    if mid != "qwen38-27b-dspine-q4":
-        return result
-    try:
-        with (LOGDIR / (mid + ".log")).open("rb") as log:
-            log.seek(0, os.SEEK_END)
-            offset = max(0, log.tell() - 65536)
-            log.seek(offset)
-            tail = log.read().decode("latin1")
-    except OSError:
-        tail, offset = "", 0
-    start_marker = tail.rfind("=== START ")
-    if start_marker >= 0:
-        offset += start_marker
-        tail = tail[start_marker:]
-    rows = list(re.finditer(r"draft acceptance = ([\d.]+)\s*\(\s*(\d+) accepted /\s*(\d+) generated\), mean len =\s*([\d.]+)", tail))
-    result["events"] = [{"offset": offset + row.start(), "accepted": int(row[2]),
-                         "generated": int(row[3]), "mean": float(row[4])} for row in rows]
-    if rows:
-        ratio, accepted, generated, mean = rows[-1].groups()
-        result.update(acceptance=round(float(ratio)*100, 2), accepted=int(accepted),
-                      generated=int(generated), mean_length=float(mean))
-    try:
-        reference_file = ROOT / "logs" / "dspine" / "results.jsonl"
-        stamp = reference_file.stat().st_mtime_ns
-        if getattr(dspine_stats, "stamp", None) != stamp:
-            refs = {}
-            for line in reference_file.read_text(encoding="utf8").splitlines():
-                row = json.loads(line)
-                if row.get("draft") == 0 and row.get("gpu") == "cuda0" and row.get("ctx") == "8" and row.get("tps"):
-                    refs[row["quant"]] = row["tps"]
-            dspine_stats.refs, dspine_stats.stamp = refs, stamp
-        ref = dspine_stats.refs.get(mid[-2:])
-        result["reference_tps"] = ref
-        speed = metrics.get("tok_s") or metrics.get("avg_tok_s")
-        if ref and speed:
-            result["speedup"] = round(speed / ref, 2)
-    except (OSError, ValueError, KeyError):
-        pass
-    return result
-
-
-def strata_metrics(port, pid):
-    """Strata 引擎的实时指标：读其 JSON 格式 /metrics（live + totals）与 /slots。
-    返回与 metrics_state 相同的字段结构，前端无需区分引擎。"""
-    now = time.time()
-
-    def gen_active():
-        return (now - _GEN_LAST.get(pid, 0.0)) < GEN_LATCH_S
-
-    off = {"ok": False, "tok_s": None, "avg_tok_s": None, "prompt_tok_s": None,
-           "tokens_total": None, "busy": False, "state": "未启用", "window_s": 0,
-           "generating": False, "ctx_used": None, "ctx_total": None,
-           "hint": "Strata 指标端点读取失败，稍后自动恢复。"}
-    si = read_slots_info(port)
-    ctx_used = si.get("ctx_used") if si else None
-    ctx_total = si.get("ctx_total") if si else None
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/metrics" % port, timeout=1.0) as r:
-            d = json.loads(r.read().decode("utf-8", "replace"))
-            if not isinstance(d, dict):
-                raise ValueError("bad metrics payload")
-    except Exception:
-        return dict(off, generating=gen_active(), ctx_used=ctx_used, ctx_total=ctx_total)
-    live = d.get("live") or {}
-    totals = d.get("totals") or {}
-    state = str(live.get("state") or "")
-    busy = (state not in ("", "idle")) or bool(si and si.get("busy"))
-    if busy:
-        _GEN_LAST[pid] = now
-    tok_s = live.get("tok_s")
-    if tok_s is None:
-        tok_s = live.get("tok_s_mean")
-    gen = totals.get("output_tokens")
-    prompt = totals.get("prompt_tokens")
-    dec_ms = totals.get("decode_ms") or 0
-    pr_ms = totals.get("prompt_ms") or 0
-    avg = round(gen / (dec_ms / 1000.0), 1) if gen and dec_ms > 50 else None
-    pps = round(prompt / (pr_ms / 1000.0), 1) if prompt and pr_ms > 50 else None
-    return {
-        "ok": True,
-        "tok_s": round(float(tok_s), 1) if tok_s else None,
-        "avg_tok_s": avg,
-        "prompt_tok_s": pps,
-        "tokens_total": int(gen) if gen is not None else None,
-        "prompt_tokens_total": int(prompt) if prompt else None,
-        "busy": busy,
-        "ctx_used": ctx_used, "ctx_total": ctx_total,
-        "generating": busy or gen_active(),
-        "state": "生成中" if busy else "空闲",
-        "window_s": round(float(live.get("elapsed_s") or 0), 1),
-        "hint": "" if busy or tok_s else "空闲中；发起一次请求后这里显示实时速度。",
-    }
-
-
-# ---- Magnitude 速度与用量（引擎无 --metrics，改读其用量库 / 会话事件库）----
-_MAG_MET_CACHE = {"ts": 0.0, "data": None}
-
-
-def _mag_db_ro(path, sql, args=()):
-    """只读打开 Magnitude 的 WAL 数据库；失败一律返回 None，不影响主状态。"""
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % path.as_posix(), uri=True, timeout=0.6)
-        try:
-            return con.execute(sql, args).fetchall()
-        finally:
-            con.close()
-    except Exception:
-        return None
-
-
-def mag_metrics(model_id, ctx, started_ts, gpus=None, ready=True):
-    """serving-usage.sqlite 记录每次已完成请求的 token/耗时；
-    sessions/*/events.sqlite 的 step_output 是生成过程中每秒写入的实时信号；
-    外部 API 请求没有会话事件，用已就绪实例的高 GPU 利用率兜底。"""
-    now = time.time()
-    c = _MAG_MET_CACHE
-    if c["data"] and now - c["ts"] < 1.5:
-        return c["data"]
-    base = {"ok": False, "tok_s": None, "avg_tok_s": None, "prompt_tok_s": None,
-            "tokens_total": None, "busy": False, "state": "等待请求", "window_s": 0,
-            "generating": False, "ctx_used": None, "ctx_total": ctx or None,
-            "hint": "Magnitude 无 --metrics；速度与用量来自其用量库，请求完成后更新。"}
-    db = MAG_LOCAL / "serving-usage.sqlite"
-    rows = (_mag_db_ro(db, "select completed_at,input,cached,output,generation_ms,first_token_ms "
-                            "from usage where model=? and complete=1 "
-                            "order by completed_at desc limit 200", (model_id,))
-            if db.exists() else None)
-    # 生成中：桌面 App 的 step_output 每秒写入；再以最近完成请求做 4 秒 latch 收尾
-    generating = False
-    try:
-        for ep in (MAG_LOCAL / "sessions").glob("*/events.sqlite"):
-            if ep.stat().st_mtime < now - 30:
-                continue
-            r = _mag_db_ro(ep, "select max(created_at) from events where type='step_output'")
-            if r and r[0] and r[0][0] and now - r[0][0] / 1000.0 <= 6:
-                generating = True
-                break
-    except Exception:
-        pass
-    if not generating and ready:
-        try:
-            if any((g.get("util") or 0) >= 20 for g in (gpus or [])):
-                generating = True
-        except Exception:
-            pass
-    if not rows:
-        res = dict(base, generating=generating, busy=generating,
-                   state="生成中" if generating else "等待请求")
-        c.update(ts=now, data=res)
-        return res
-    latest = rows[0]
-    if latest[0] and now - latest[0] / 1000.0 <= 4:
-        generating = True
-    since_ms = started_ts * 1000 if started_ts else 0
-    cur = [r for r in rows if r[0] and r[0] >= since_ms] or rows
-    recent = [r for r in cur if r[0] and now - r[0] / 1000.0 <= 30] or [cur[0]]
-
-    def tps(r):
-        out, gen = r[3] or 0, r[4] or 0
-        return (out / (gen / 1000.0)) if gen > 50 and out > 0 else None
-
-    tok_s = tps(cur[0]) or next((v for v in (tps(r) for r in recent) if v is not None), None)
-    sum_out = sum((r[3] or 0) for r in recent)
-    sum_gen = sum((r[4] or 0) for r in recent)
-    avg = (sum_out / (sum_gen / 1000.0)) if sum_gen > 50 and sum_out > 0 else None
-    p_tok = (cur[0][1] or 0) - (cur[0][2] or 0)
-    pps = (p_tok / (cur[0][5] / 1000.0)) if cur[0][5] and p_tok > 0 else None
-    res = dict(base,
-               ok=True,
-               tok_s=round(tok_s, 1) if tok_s else None,
-               avg_tok_s=round(avg, 1) if avg else None,
-               prompt_tok_s=round(pps, 1) if pps else None,
-               tokens_total=int(sum((r[1] or 0) + (r[3] or 0) for r in cur)),
-               ctx_used=cur[0][1] or None,
-               busy=generating, generating=generating,
-               state="生成中" if generating else "空闲",
-               window_s=round((cur[0][4] or 0) / 1000.0, 1),
-               hint="" if tok_s else "本次请求尚无速度数据，等待下一次生成完成。")
-    if not ready:
-        res.update(tok_s=None, avg_tok_s=None, prompt_tok_s=None,
-                   state="加载中", hint="Magnitude 模型加载中，速度与用量在就绪后显示。")
-    c.update(ts=now, data=res)
-    return res
-
-
-def _netsh(args, timeout=8):
-    """netsh 输出的编码随宿主控制台代码页变化（UTF-8 或 GBK），按替换字符数择优解码。"""
-    r = subprocess.run(["netsh"] + args, capture_output=True, timeout=timeout,
-                       creationflags=NO_WINDOW)
-    raw = (r.stdout or b"") + (r.stderr or b"")
-    a = raw.decode("utf-8", "replace")
-    b = raw.decode("gbk", "replace")
-    return a if a.count("\ufffd") <= b.count("\ufffd") else b
-
-
-_PROF = {"ts": 0.0, "v": ""}
-
-
-def _active_profile_cn():
-    """当前网卡生效的防火墙配置文件（域 / 专用 / 公用），结果缓存 60 秒。"""
-    if _PROF["ts"] and time.time() - _PROF["ts"] < 60:
-        return _PROF["v"]
-    v = ""
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             "(Get-NetConnectionProfile | Select-Object -First 1).NetworkCategory"],
-            capture_output=True, timeout=8, creationflags=NO_WINDOW)
-        txt = (r.stdout or b"").decode("utf-8", "replace").strip().splitlines()
-        first = txt[0].strip() if txt else ""
-        v = {"Public": "公用", "Private": "专用", "DomainAuthenticated": "域"}.get(first, "")
-    except Exception:
-        pass
-    if not v:
-        try:
-            out = _netsh(["advfirewall", "show", "currentprofile", "state"])
-            for key, tag in (("域配置文件", "域"), ("专用配置文件", "专用"), ("公用配置文件", "公用")):
-                if key in out:
-                    v = tag
-                    break
-        except Exception:
-            pass
-    _PROF.update(ts=time.time(), v=v or _PROF["v"])
-    return _PROF["v"]
-
-
-def _rule_covers_active(name, port_token):
-    """用 PowerShell 的 NetSecurity cmdlet 读规则，避免解析 netsh 的中文输出。
-    返回：规则存在 / 已启用 / Allow / Inbound / 端口匹配 / Profile 覆盖当前网络。"""
-    ps = (
-        "$r = Get-NetFirewallRule -DisplayName '" + name + "' -ErrorAction SilentlyContinue; "
-        "if (-not $r) { 'MISSING' } else { "
-        "$p = (($r | Get-NetFirewallPortFilter).LocalPort | Select-Object -Unique) -join ','; "
-        "'{0}|{1}|{2}|{3}|{4}' -f $r.Enabled,$r.Action,$r.Direction,$r.Profile,$p }"
-    )
-    try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                           capture_output=True, timeout=10, creationflags=NO_WINDOW)
-        txt = (r.stdout or b"").decode("utf-8", "replace").strip()
-    except Exception:
-        return None
-    if not txt:
-        return None
-    line = [x for x in txt.splitlines() if x.strip()][-1]
-    if line.startswith("MISSING"):
-        return False
-    f = line.split("|")
-    if len(f) < 5:
-        return False
-    enabled, action, direction, profile, ports = f[:5]
-    if (enabled.strip().lower() != "true" or action.strip().lower() != "allow"
-            or direction.strip().lower() != "inbound" or port_token not in ports):
-        return False
-    active = _active_profile_cn()
-    if not active:
-        return True          # 查不到网络类别就按"已放行"处理，避免误报
-    en = {"公用": "Public", "专用": "Private", "域": "Domain"}.get(active, "")
-    return ("Any" in profile) or (en and en in profile)
-
-
-def firewall_state():
-    """分别判断旧范围 8080-8083 与新增 8084/8085 规则。
-
-    ok   = 旧规则覆盖当前网络（保持原有 firewall_ok 语义）
-    full = 两条规则都覆盖，即 8080-8085 全部可用于局域网
-    """
-    if _FW["ts"] and time.time() - _FW["ts"] < 300:
-        return _FW["v"]
-    old = _rule_covers_active("llama-api-8080-8083", "8080-8083")
-    new = _rule_covers_active("llama-api-8084-8085", "8084-8085")
-    old = True if old is None else old       # 查询失败（权限/超时）不误报为未放行
-    new = True if new is None else new
-    v = {"ok": old, "full": old and new}
-    _FW.update(ts=time.time(), v=v)
-    return v
-
-
-def workbench_fw_ok():
-    """工作台 8090 是否对当前网络配置文件真正放行。"""
-    if _FW9["ts"] and time.time() - _FW9["ts"] < 300:
-        return _FW9["v"]
-    ok = _rule_covers_active("llama-workbench-8090", "8090")
-    ok = True if ok is None else ok
-    _FW9.update(ts=time.time(), v=ok)
-    return ok
-
-
 def runtime_version():
     if not EXE.exists():
         return ""
@@ -2031,172 +1097,7 @@ def build_args(c, gpu_mode="both", ctx_key=None, vision=None, draft_n_max=None):
     return [str(DSPINE_EXE if c.get("dspine") else EXE)] + a
 
 
-# ---------------------------------------------------------------------------
-# Token 用量统计：跟踪运行实例的累计 token，实例停止时结算为一条会话记录，
-# 按天聚合持久化到 logs/workbench/token_usage.json（供监控页「Token 用量」面板）。
-# ---------------------------------------------------------------------------
-USAGE_FILE = LOGDIR / "token_usage.json"
-_USAGE = {"mtime": 0.0, "data": None}
-USAGE_DAYS_KEEP = 14        # 每日聚合保留最近 N 天
-USAGE_SESSIONS_KEEP = 200   # 会话明细保留最近 N 条
-USAGE_ACTIVE = {}           # pid -> 跟踪中的实例
-
-
-def _usage_load():
-    try:
-        st = USAGE_FILE.stat()
-        if _USAGE["data"] is not None and _USAGE["mtime"] == st.st_mtime:
-            return _USAGE["data"]
-        d = json.loads(USAGE_FILE.read_text(encoding="utf-8")) or {}
-        _USAGE.update(mtime=st.st_mtime, data=d)
-        return d
-    except Exception:
-        return {"days": {}, "sessions": []}
-
-
-_USAGE_SAVE_TS = 0.0
-
-def _usage_save(d, debounce=False):
-    global _USAGE_SAVE_TS
-    _USAGE["data"] = d
-    now = time.time()
-    if debounce and now - _USAGE_SAVE_TS < 10:
-        return
-    try:
-        LOGDIR.mkdir(parents=True, exist_ok=True)
-        USAGE_FILE.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
-        _USAGE.update(mtime=USAGE_FILE.stat().st_mtime, data=d)
-        _USAGE_SAVE_TS = now
-    except Exception:
-        pass
-
-
-def usage_track(servers):
-    # 每次 status() 调用：更新在途实例的累计值；消失的实例结算为会话。
-    d = _usage_load()
-    days = d.setdefault("days", {})
-    sessions = d.setdefault("sessions", [])
-    model_totals = d.setdefault("model_stats", {})
-    checkpoints = d.setdefault("model_checkpoints", {})
-    changed = False
-    today = datetime.now().strftime("%Y-%m-%d")
-    live_pids = set()
-    for sv in servers:
-        pid = sv.get("pid")
-        if not isinstance(pid, int) or pid <= 0:
-            continue                      # Magnitude 用负数伪 pid，单独处理
-        # 只要进程还在实例列表里就算存活——/metrics 偶发读取失败不能误判为已停止
-        live_pids.add(pid)
-        mt = sv.get("metrics") or {}
-        out = mt.get("tokens_total")
-        prompt = mt.get("prompt_tokens_total")
-        if out is None:
-            continue
-        if sv.get("id"):
-            key = sv["id"] + "|" + str(pid) + "|" + str(sv.get("started") or "")
-            stat = model_totals.setdefault(sv["id"], {"name": sv.get("name"), "engines": {}})
-            engine = sv.get("engine") or "unknown"
-            agg = stat["engines"].setdefault(engine, {"instances": 0, "output": 0, "input": 0, "generation_seconds": 0})
-            previous = checkpoints.get(key)
-            values = [out or 0, prompt or 0, mt.get("generation_seconds_total") or 0]
-            if previous is None:
-                agg["instances"] += 1
-                previous = [0, 0, 0]
-                changed = True
-            for index, field in enumerate(("output", "input", "generation_seconds")):
-                delta = max(0, values[index] - previous[index])
-                if delta:
-                    agg[field] += delta
-                    changed = True
-            checkpoints[key] = [max(values[i], previous[i]) for i in range(3)]
-            ds = mt.get("dspine") or {}
-            events = ds.get("events") or []
-            if events:
-                draft = agg.setdefault("draft_totals", {"accepted": 0, "generated": 0, "requests": 0, "mean_sum": 0})
-                last_offset = d.setdefault("draft_checkpoints", {}).get(key, -1)
-                for event in events:
-                    if event["offset"] > last_offset:
-                        draft["accepted"] += event["accepted"]
-                        draft["generated"] += event["generated"]
-                        draft["requests"] += 1
-                        draft["mean_sum"] += event["mean"]
-                        d["draft_checkpoints"][key] = event["offset"]
-                        changed = True
-            if ds.get("acceptance") is not None:
-                latest = {k: ds.get(k) for k in ("acceptance", "mean_length", "draft_length", "speedup")}
-                if agg.get("dspine_latest") != latest:
-                    agg["dspine_latest"] = latest
-                    changed = True
-        act = USAGE_ACTIVE.get(pid)
-        if not act:
-            try:
-                st_ts = datetime.strptime(sv.get("started") or "",
-                                          "%Y-%m-%d %H:%M:%S").timestamp()
-            except Exception:
-                st_ts = time.time()
-            act = USAGE_ACTIVE[pid] = {
-                "mid": sv.get("id"), "name": sv.get("name"), "engine": sv.get("engine"),
-                "started_ts": st_ts, "max_out": out, "max_prompt": prompt or 0}
-        else:
-            if out > act["max_out"]:
-                act["max_out"] = out
-            if prompt and prompt > act["max_prompt"]:
-                act["max_prompt"] = prompt
-    settled = False
-    for pid in list(USAGE_ACTIVE):
-        if pid in live_pids:
-            continue
-        act = USAGE_ACTIVE.pop(pid)
-        dur = max(1, int(time.time() - act["started_ts"]))
-        sessions.append({
-            "id": act["mid"], "name": act["name"], "engine": act["engine"],
-            "started": datetime.fromtimestamp(act["started_ts"]).strftime("%Y-%m-%d %H:%M:%S"),
-            "ended": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tokens_out": act["max_out"], "tokens_prompt": act["max_prompt"],
-            "duration_sec": dur,
-            "avg_tok_s": round(act["max_out"] / dur, 1) if act["max_out"] else 0})
-        day = days.setdefault(today, {"tokens_out": 0, "tokens_prompt": 0,
-                                       "sessions": 0, "seconds": 0})
-        day["tokens_out"] += act["max_out"]
-        day["tokens_prompt"] += act["max_prompt"]
-        day["sessions"] += 1
-        day["seconds"] += dur
-        settled = True
-    if len(sessions) > USAGE_SESSIONS_KEEP:
-        del sessions[:-USAGE_SESSIONS_KEEP]
-    if len(days) > USAGE_DAYS_KEEP:
-        for k in sorted(days)[:len(days) - USAGE_DAYS_KEEP]:
-            days.pop(k, None)
-    if settled:
-        _usage_save(d)
-    elif changed:
-        _usage_save(d, debounce=True)
-    return d
-
-
-def usage_summary(d):
-    # 给前端 /api/status 的用量摘要：今日 + 在途实例 + 近期会话 + 每日趋势。
-    today = datetime.now().strftime("%Y-%m-%d")
-    days = d.get("days") or {}
-    day = days.get(today) or {"tokens_out": 0, "tokens_prompt": 0, "sessions": 0, "seconds": 0}
-    live = []
-    now = time.time()
-    for pid, act in USAGE_ACTIVE.items():
-        dur = max(1, int(now - act["started_ts"]))
-        live.append({"pid": pid, "id": act["mid"], "name": act["name"],
-                     "engine": act["engine"], "tokens_out": act["max_out"],
-                     "tokens_prompt": act["max_prompt"], "duration_sec": dur,
-                     "avg_tok_s": round(act["max_out"] / dur, 1) if act["max_out"] else 0})
-    trend = []
-    for k in sorted(days)[-7:]:
-        v = days[k]
-        trend.append({"date": k, "tokens_out": v.get("tokens_out", 0),
-                      "sessions": v.get("sessions", 0)})
-    total_out = sum(v.get("tokens_out", 0) for v in days.values())
-    return {"today": day, "live": live, "model_stats": d.get("model_stats") or {},
-            "sessions": (d.get("sessions") or [])[-12:],
-            "trend": trend, "total_tokens_out": total_out}
-
+from usage_store import usage_track, usage_summary
 
 _STATUS_LOCK = threading.Lock()
 _STATUS_LAST = {"ts": 0.0, "v": None}
@@ -2218,106 +1119,6 @@ def status():
     finally:
         _STATUS_LOCK.release()
 
-
-def _win_cpu_name():
-    """Windows 下取 CPU 型号（WMI），失败返回空串。"""
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name"],
-            capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW)
-        return r.stdout.strip() if r.returncode == 0 else ""
-    except Exception:
-        return ""
-
-
-def _win_baseboard():
-    """Windows 下取主板厂商 + 型号（WMI），失败返回空串。"""
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "$b = Get-CimInstance Win32_BaseBoard | Select-Object -First 1; \"$($b.Manufacturer) $($b.Product)\""],
-            capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW)
-        return r.stdout.strip() if r.returncode == 0 else ""
-    except Exception:
-        return ""
-def _mem_stats():
-    """返回 (total, used, pct) 字节口径，psutil 不可用时用 get_ram。"""
-    try:
-        import psutil
-        m = psutil.virtual_memory()
-        return m.total, m.used, round(m.percent, 1)
-    except Exception:
-        r = get_ram()
-        return r["total"], r["used"], r["pct"]
-
-
-def _disk_stats():
-    roots = []
-    if os.name == "nt":
-        try:
-            mask = ctypes.windll.kernel32.GetLogicalDrives()
-            for i, letter in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
-                if mask & (1 << i):
-                    if ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(letter + ":")) == 3:
-                        roots.append(letter + ":\\")
-        except Exception:
-            roots = []
-    if not roots:
-        roots = ["\\"] if os.name == "nt" else ["/"]
-    out = []
-    for r in roots:
-        try:
-            t = shutil.disk_usage(r)
-            out.append({"root": r, "total": t.total, "used": t.used,
-                        "free": t.free, "pct": round(100.0 * t.used / t.total, 1) if t.total else 0.0})
-        except Exception:
-            continue
-    return out
-
-
-def _sys_overview_compute():
-    cpu_name = _win_cpu_name() if os.name == "nt" else platform.processor()
-    phys = None
-    try:
-        import psutil
-        phys = psutil.cpu_count(logical=False)
-    except Exception:
-        phys = None
-    logical = os.cpu_count() or 0
-    total, used, pct = _mem_stats()
-    sys_name = platform.system() or "未知"
-    rel = platform.release() or ""
-    ver = platform.version() or ""
-    if sys_name.lower() == "windows":
-        try:
-            build = int(ver.split(".")[2]) if ver.count(".") >= 2 else 0
-        except Exception:
-            build = 0
-        if build >= 22000:
-            os_ver = "Windows 11"
-        elif build >= 10240:
-            os_ver = "Windows 10"
-        elif rel:
-            os_ver = "Windows " + rel
-        else:
-            os_ver = "Windows"
-        if ver:
-            os_ver += " · " + ver
-    else:
-        os_ver = (rel + " " + ver).strip() or "未知"
-    return {
-        "board": _win_baseboard() if os.name == "nt" else "",
-        "cpu": cpu_name or "未知", "cpu_phys": phys, "cpu_logical": logical,
-        "mem_total": total, "mem_used": used, "mem_pct": pct,
-        "platform": sys_name + (" · " + platform.machine() if platform.machine() else ""),
-        "os_version": os_ver,
-        "disks": _disk_stats(),
-    }
-
-
-def _sys_overview():
-    return _ttl_cache('sys_overview', 60.0, _sys_overview_compute)
 
 def _status_compute():
     procs = get_procs()
@@ -2380,7 +1181,7 @@ def _status_compute():
             met = (strata_metrics(port, p["pid"]) if engine == "strata"
                    else metrics_state(port, p["pid"]))
         if cat and cat.get("dspine"):
-            met["dspine"] = dspine_stats(mid, cmd, met)
+            met["dspine"] = dspine_stats(mid, cmd, met, root=ROOT, logdir=LOGDIR)
         servers.append({
             "pid": p["pid"], "rss": p.get("rss", 0), "started": p.get("started", ""),
             "uptime_sec": age, "engine": engine,
@@ -2419,7 +1220,7 @@ def _status_compute():
             st_ts = datetime.strptime(started, "%Y-%m-%d %H:%M:%S").timestamp() if started else 0
         except Exception:
             st_ts = 0
-        met = mag_metrics(act["id"], (mc or {}).get("ctx", 1048576), st_ts, gpus, ready)
+        met = mag_metrics(act["id"], (mc or {}).get("ctx", 1048576), st_ts, gpus, ready, mag_local=MAG_LOCAL)
         servers.append({
             "pid": mp.get("pid") or -MAG_PORT, "rss": mp.get("rss", 0), "started": started,
             "uptime_sec": uptime(started) if started else 0, "engine": "magnitude",
@@ -3533,7 +2334,6 @@ def models_dir_status():
     }
 
 
-
 def save_models_dir(raw):
     """在关于页设置模型库根目录，持久化到 workbench/config.json 并同步 Magnitude 配置。"""
     global MODELS
@@ -3589,8 +2389,6 @@ def _save_models_dir_locked(p):
                 pass
     return {"ok": True, "models_dir": str(p), "models": catalog(),
             "msg": "模型库路径已保存%s，立即生效" % synced}
-
-
 
 
 def _llamacpp_status():
@@ -3982,209 +2780,16 @@ def _html_bytes():
     if _HTML_CACHE["data"] is not None and _HTML_CACHE["mtime"] == st.st_mtime:
         return _HTML_CACHE["data"]
     data = HTML.read_bytes()
+    if b'/* wb-include: ' in data:
+        from source_bundle import render_html
+        return render_html(HERE)
     _HTML_CACHE.update(mtime=st.st_mtime, data=data)
     return data
 
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "LlamaWorkbench/1.1"
+from web_routes import handler_for
 
-    def _origin_ok(self):
-        origin = self.headers.get("Origin")
-        if not origin:
-            return True
-        return origin in ("http://" + self.headers.get("Host", ""), "https://" + self.headers.get("Host", ""))
-
-
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
-        data = body if isinstance(body, bytes) else str(body).encode("utf-8")
-        try:
-            self.send_response(code)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            self.send_header("Referrer-Policy", "no-referrer")
-            if getattr(self, "session_cookie", None):
-                self.send_header("Set-Cookie", self.session_cookie)
-                self.session_cookie = None
-            self.end_headers()
-            self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
-
-    def _json(self, obj, code=200):
-        self._send(code, json.dumps(obj, ensure_ascii=False))
-
-    def do_OPTIONS(self):
-        if not self._origin_ok():
-            return self._json({"ok": False, "error": "origin rejected"}, 403)
-        return self._send(204, b"")
-
-    def _token_ok(self, u):
-        return (self.client_address[0] in ("127.0.0.1", "::1") or isinstance(self.connection, ssl.SSLSocket)) and ACCESS.valid(self)
-
-
-    def do_GET(self):
-        u = urlparse(self.path)
-        path = u.path
-        try:
-            if path not in ("/", "/index.html", "/api/health") and not self._token_ok(u):
-                return self._json({"ok": False, "error": "token required", "code": 401}, 401)
-            if path in ("/", "/index.html"):
-                if not HTML.exists():
-                    return self._send(404, "index.html not found", "text/plain; charset=utf-8")
-                return self._send(200, _html_bytes(), "text/html; charset=utf-8")
-            if path == "/api/status":
-                return self._json(status())
-            if path == "/api/performance":
-                period = parse_qs(u.query).get("period", ["7d"])[0]
-                return self._json(performance.report(LOGDIR, MAG_LOCAL, CATALOG, period))
-            if path == "/api/benchmark":
-                return self._json(bench_all.status(sys.modules[__name__]))
-            if path == "/api/model-download":
-                return self._json(model_download.job.copy())
-            if path == "/api/context-speeds":
-                return self._json(bench_all.read(bench_all.folder(sys.modules[__name__]) / "results.json"))
-            if path == "/api/models":
-                return self._json({"ok": True, "models": catalog()})
-            if path == "/api/health":
-                return self._json({"ok": True, "pid": os.getpid(),
-                                   "version": WB_VERSION,
-                                   "updating": (HERE / ".update-online/pending.json").exists(),
-                                   "setup": not (ACCESS.record or os.environ.get("WB_TOKEN", "").strip()),
-                                   "runtime_ok": EXE.exists(),
-                                   "gpu_modes": list(GPU_MODES.keys())})
-            if path == '/api/workbench-history':
-                state = update_guard.state(ROOT)
-                last = state.get('last', {})
-                return self._json(dict(ok=True, result=state.get('result'), pending=state['pending'],
-                                       restore=last.get('old') if last.get('new') == WB_VERSION else None))
-            if path == "/api/workbench-update":
-                return self._json(workbench_update(force=parse_qs(u.query).get('refresh') == ['1']))
-            if path == "/api/log":
-                mid = parse_qs(u.query).get("id", [""])[0]
-                return self._send(200, tail_log(mid), "text/plain; charset=utf-8")
-            if path == '/api/engines/jobs':
-                with ENGINE_LOCK:
-                    jobs={k:{a:b for a,b in v.copy().items() if a!='lines'} for k,v in ENGINE_JOBS.items()}
-                return self._json(dict(ok=True,jobs=jobs))
-            if path == '/api/engines/card':
-                return self._json(engine_card(parse_qs(u.query).get('engine',[''])[0]))
-            if path == "/api/engines":
-                return self._json(engines_status())
-            if path == "/api/dir-browse":
-                return self._json(dir_browse(parse_qs(u.query).get("path", [""])[0]))
-            if path == "/api/engines/log":
-                eng = parse_qs(u.query).get("engine", [""])[0]
-                return self._send(200, engine_log(eng), "text/plain; charset=utf-8")
-            if path == "/api/engines/script":
-                eng = parse_qs(u.query).get("engine", [""])[0]
-                return self._send(200, engine_install_script(eng), "text/plain; charset=utf-8")
-            return self._json({"ok": False, "error": "not found"}, 404)
-        except Exception as e:
-            return self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 500)
-
-    def do_POST(self):
-        if not _ADMIN_GATE.acquire(blocking=False):
-            return self._json(dict(ok=False, error='有管理请求正在执行，请稍后再试'))
-        try:
-            if _RESTART_LOCK.locked() or (HERE / '.update-online/pending.json').exists():
-                return self._json(dict(ok=False, error='工作台正在切换版本或重启，请稍候'))
-            return self._admin_post()
-        finally:
-            _ADMIN_GATE.release()
-
-    def _admin_post(self):
-        if not self._origin_ok():
-            return self._json({"ok": False, "error": "origin rejected"}, 403)
-        u = urlparse(self.path)
-        if u.path != "/api/login" and not self._token_ok(u):
-            return self._json({"ok": False, "error": "token required", "code": 401}, 401)
-        try:
-            n = int(self.headers.get("Content-Length", "0") or 0)
-            if n < 0 or n > 1048576:
-                return self._json({"ok": False}, 413)
-            payload = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
-        except Exception:
-            payload = {}
-        try:
-            if u.path == "/api/login":
-                if self.client_address[0] not in ("127.0.0.1", "::1") and not isinstance(self.connection, ssl.SSLSocket):
-                    return self._json({"ok": False, "error": "请通过本机或 HTTPS 反向代理登录"})
-                if self.headers.get_content_type() != "application/json":
-                    return self._json({"ok": False}, 415)
-                return self._json(ACCESS.login(self, payload))
-            module = sys.modules[__name__]
-            if model_download.job.get("running") and u.path in ("/api/models-dir", "/api/benchmark", "/api/restart", "/api/shutdown"):
-                return self._json({"ok": False, "error": "请等待模型下载完成"})
-            if u.path == "/api/benchmark":
-                if payload.get("action") == "stop":
-                    (bench_all.folder(module) / "cancel").touch()
-                    return self._json({"ok": True})
-                if payload.get("action") == "start":
-                    return self._json(bench_all.start(module, model_id=payload.get("id")))
-                return self._json({"ok": False, "error": "无效测速操作"})
-            if u.path != "/api/access-token" and bench_all.status(module)["running"]:
-                return self._json({"ok": False, "error": "请先停止测速，再执行此操作"})
-            if u.path == "/api/model-download":
-                model = next((item for item in CATALOG if item["id"] == payload.get("id")), None)
-                if not model:
-                    return self._json({"ok": False, "error": "未知模型"})
-                if _dl_pct(_model_mp(model), model.get("weight_bytes") or 0) is not None:
-                    return self._json({"ok": False, "error": "已有后台下载任务"})
-                return self._json(model_download.start(model, MODELS / model["file"], MODELS))
-            if u.path == "/api/start":
-                return self._json(start_model(payload.get("id", ""), payload.get("gpu", "both"),
-                                              payload.get("ctx"), payload.get("vision"),
-                                              payload.get("engine"), payload.get("draft_n_max")))
-            if u.path == "/api/switch":
-                return self._json(switch_model(payload.get("id", ""), payload.get("gpu", "both"),
-                                               payload.get("ctx"), payload.get("vision"),
-                                               payload.get("engine"), payload.get("draft_n_max")))
-            if u.path == "/api/stop":
-                return self._json(stop_model(int(payload.get("pid", 0) or 0)))
-            if u.path == "/api/workbench-update":
-                return self._json(apply_workbench_update(expected=payload.get('version')))
-            if u.path == '/api/workbench-rollback':
-                return self._json(apply_workbench_update(rollback=True))
-            if u.path == "/api/restart":
-                return self._json(request_restart())
-            if u.path == "/api/shutdown":
-                return self._json(request_shutdown())
-            if u.path == "/api/engines/cleanup":
-                return self._json(engine_storage.cleanup(module, payload))
-            if u.path == "/api/engines/action":
-                return self._json(engine_action(payload.get("engine", ""), payload.get("op", ""),payload.get("target")))
-            if u.path == "/api/models/edit":
-                return self._json(models_edit(payload))
-            if u.path == "/api/models-dir":
-                return self._json(save_models_dir(payload.get("path", "")))
-            if u.path == "/api/access-token":
-                return self._json(ACCESS.login(self, payload, reset=True))
-            return self._json({"ok": False, "error": "not found"}, 404)
-        except Exception as e:
-            return self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 500)
-
-    def log_message(self, fmt, *args):
-        """记录请求来源 IP，用于判断局域网请求是否真的到达后端。
-
-        本机每 2 秒一次 /api/status 轮询太吵，直接跳过。
-        """
-        try:
-            ip = self.client_address[0]
-        except Exception:
-            ip = "?"
-        line = re.sub(r"\?[^ ]*", "?[redacted]", fmt % args if args else str(fmt))
-        if ip in ("127.0.0.1", "::1") and "/api/status" in line:
-            return
-        try:
-            sys.stderr.write("[%s] %s %s\n" % (datetime.now().strftime("%H:%M:%S"), ip, line))
-            sys.stderr.flush()
-        except Exception:
-            pass
-
+Handler = handler_for(sys.modules[__name__])
 
 class _Tee:
     """把 stdout/stderr 同时写进 logs/workbench/backend.log。

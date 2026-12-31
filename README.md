@@ -2,7 +2,7 @@
 
 Windows 上的本地大模型控制台：网页里选模型、GPU、上下文，启停 llama.cpp / DSpine / Strata / Magnitude，走 OpenAI 兼容接口。
 
-本仓库是**控制台源码**，不含引擎二进制、不含模型权重。当前版本 **v0.9.5**。
+本仓库是**控制台源码**，不含引擎二进制、不含模型权重。当前版本 **v0.9.6**。
 
 详细迁移步骤（解压包、局域网入口、测速）见 [`info.md`](info.md)。
 
@@ -110,3 +110,9 @@ Strata 不要指望坏掉的「只传本地空清单」路径；用页面检查�
 登录后在关于页点「检查更新」，再点目标版本。下载模型、测速、安装引擎时请先等待任务结束。更新器只接受官方同版本 Console 包，使用 GitHub 附件摘要和固定清单校验。后端重启后可能需要重新登录。
 
 在线更新完成后，关于页可查看结果和恢复上一版。启动验证失败时自动尝试回退。备份位于 workbench/.update-online，启动日志位于 logs/workbench/update-start.log。断电或回退失败请保留备份，不要反复覆盖。
+
+## v0.9.6 开发与测试
+
+源码模式请保留整个 workbench 目录，运行启动脚本后通过浏览器访问控制台。index.html 是模板，样式和脚本在 ui_* 文件中。server.py 负责服务装配和引擎管理，主机探针、模型预设、推理采样、用量统计和路由分别在 host_probe、builtin_models、inference_metrics、usage_store、web_routes。
+
+Windows 下从仓库根目录运行 `python -B -m unittest discover -s workbench -v`。用 `python -B workbench/pack_console.py` 生成升级包；source_bundle.py 将分模块源码合并为兼容 v0.9.5 的独立运行文件。不要手动向 ZIP 添加模块。
